@@ -39,6 +39,7 @@
   var LIGHT_NUDGE_STROKE_PER_PX = 0.0000045;
 
   var LINE_HOLD_MIN = 2200, LINE_HOLD_PER_CHAR = 55, LINE_HOLD_MAX = 6200;
+  var AUTOSAVE_MS = 2500;             // throttle for mid-scene autosave while playing
 
   var S = {
     canvas: null, story: null, render: null, audio: null, dom: null,
@@ -51,7 +52,7 @@
     pendingGate: false, gateFlagT: 0,
     free: false, reduceMotion: false,
     curLine: null, curLineAt: 0, curLineHoldMs: LINE_HOLD_MIN, shownLineKey: "",
-    facing: 1, rafId: 0, lastVibeT: 0,
+    facing: 1, rafId: 0, lastVibeT: 0, lastAutosaveT: 0,
     lastPointer: { x: 0, y: 0 }, activePointerId: null
   };
 
@@ -361,6 +362,14 @@
       advanceSceneIfDone();
       progressFrac = clamp(S.progress / scene().traverse, 0, 1);
       updateLine(t, progressFrac);
+
+      // Mid-scene autosave — cheap and throttled, so a reload or tab-close
+      // never loses more than a couple seconds of tickling. advanceSceneIfDone()
+      // already saves at scene boundaries; this covers everything in between.
+      if (!S.lastAutosaveT || t - S.lastAutosaveT >= AUTOSAVE_MS) {
+        S.lastAutosaveT = t;
+        save();
+      }
     } else {
       progressFrac = clamp(S.progress / sc.traverse, 0, 1);
     }
@@ -428,11 +437,19 @@
       if (e.code === "Space") holding = false;
     });
 
-    // tab visibility — reset the clock so a big hidden gap never counts as a frame
+    // tab visibility — reset the clock so a big hidden gap never counts as a
+    // frame, and save immediately on the way out so backgrounding/switching
+    // apps never loses mid-scene progress (mobile sessions rarely end via
+    // the calm gate — they end by the player just leaving).
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) S.lastT = 0;
-      else holding = false;
+      if (!document.hidden) { S.lastT = 0; }
+      else { holding = false; save(); }
     });
+    // pagehide fires on tab close / navigation / iOS Safari backgrounding —
+    // the one lifecycle event that reliably fires even when visibilitychange
+    // doesn't. Deliberately not relying on beforeunload alone (unreliable on
+    // mobile Safari per the daily-gate contract).
+    window.addEventListener("pagehide", function () { save(); });
 
     // dom buttons
     S.dom.begin.addEventListener("click", function () {
