@@ -87,20 +87,30 @@
     ctx.fillRect(0, 0, W, H * 0.62);
   }
 
-  // low, soft cloud bands — a couple of flat elongated ellipses, cheap & calm
+  // low, soft cloud washes — kept only where the scene calls for weather
+  // (storm, log); the calmer scenes stay clear, generous, empty sky.
   function clouds(light, mono, env, t, K) {
+    if (env !== "storm" && env !== "log") return;
     var n = env === "storm" ? 4 : 2;
-    var baseCol = env === "storm" ? [30, 32, 36] : mix([70, 74, 80], GOLD, light * 0.5);
+    var baseCol = env === "storm" ? [26, 28, 32] : mix([255, 214, 160], GOLD, 0.4);
     baseCol = desat(baseCol, mono);
     for (var i = 0; i < n; i++) {
       var r = RH[i];
-      var cx = W * (0.15 + r.u * 0.7) + (K ? Math.sin(t / 9000 + i) * 8 : 0);
-      var cy = H * (0.08 + r.v * 0.22);
-      var cw = W * (0.22 + r.w * 0.18);
-      var ch = cw * (env === "storm" ? 0.16 : 0.09);
-      var a = env === "storm" ? 0.22 + r.w * 0.16 : 0.10 + r.w * 0.08;
-      ctx.fillStyle = rgb(baseCol, a);
-      ctx.beginPath(); ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2); ctx.fill();
+      var cx = W * (0.1 + r.u * 0.8) + (K ? Math.sin(t / 9000 + i) * 8 : 0);
+      var cy = H * (0.06 + r.v * 0.2);
+      var cw = W * (0.3 + r.w * 0.22);
+      var ch = cw * (env === "storm" ? 0.2 : 0.11);
+      var a = env === "storm" ? 0.20 + r.w * 0.12 : 0.09 + r.w * 0.06;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ch / cw);
+      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, cw);
+      g.addColorStop(0, rgb(baseCol, a));
+      g.addColorStop(0.45, rgb(baseCol, a * 0.4));
+      g.addColorStop(1, rgb(baseCol, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, cw, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -331,22 +341,25 @@
     };
   }
 
-  // a mud/reed bank path the turtle walks — implies ground, not just canvas edge
+  // a mud/reed bank path the turtle walks — implies ground as a soft trodden
+  // trail (stacked soft blobs, no hard converging edges — never a light beam).
   function drawPath(horizon, progress, mono, light) {
-    var col = desat(mix([30, 26, 20], [58, 46, 32], light * 0.6), mono);
-    var g = ctx.createLinearGradient(0, horizon - 6, 0, H);
-    g.addColorStop(0, rgb(col, 0.5));
-    g.addColorStop(1, rgb(col, 0.08));
+    var mud = desat(mix([16, 14, 11], [28, 22, 15], light * 0.4), mono);
     var cx = W * (0.28 + 0.44 * progress);
     ctx.save();
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(cx - W * 0.30, H);
-    ctx.quadraticCurveTo(cx - W * 0.05, horizon + H * 0.1, cx, horizon - 2);
-    ctx.quadraticCurveTo(cx + W * 0.06, horizon + H * 0.1, cx + W * 0.30, H);
-    ctx.lineTo(cx - W * 0.30, H);
-    ctx.closePath();
-    ctx.fill();
+    var n = 15;
+    for (var i = 0; i < n; i++) {
+      var f = i / (n - 1);
+      var y = horizon - 2 + f * (H - horizon + 30);
+      var rx = lerp(3, W * 0.22, Math.pow(f, 0.9));
+      var ry = rx * 0.22 + 5;
+      var a = 0.15 * (0.35 + 0.65 * f);
+      var g = ctx.createRadialGradient(cx, y, 0, cx, y, rx);
+      g.addColorStop(0, rgb(mud, a));
+      g.addColorStop(1, rgb(mud, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
     return cx;
   }
@@ -431,31 +444,31 @@
 
     // far-side (hinted) legs — a sliver of depth behind the near legs
     ctx.fillStyle = rgb(mix(skinDeep, MIRE, 0.3));
-    ctx.beginPath(); ctx.ellipse(21, 13 - legLift.back * 0.4, 7, 8, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-20, 13 - legLift.front * 0.4, 7.5, 8.5, 0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(19, 6 - legLift.back * 0.3, 5, 6, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-18, 6 - legLift.front * 0.3, 5.5, 6.4, 0.1, 0, Math.PI * 2); ctx.fill();
 
     // tail, tucked at the rear rim
     ctx.fillStyle = rgb(skinDeep);
-    ctx.beginPath(); ctx.moveTo(31, 12); ctx.quadraticCurveTo(39, 15, 35, 20); ctx.quadraticCurveTo(30, 17, 31, 12); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(31, 10); ctx.quadraticCurveTo(38, 13, 34, 18); ctx.quadraticCurveTo(29, 15, 31, 10); ctx.fill();
 
-    // near back leg — stubby, planted, toes visible (overlaps the rim)
-    ctx.save(); ctx.translate(25, 15 - legLift.back); ctx.rotate(-0.32 + legLift.back * 0.03);
+    // near back leg — stubby, planted low, toes visible at the rim (grounded)
+    ctx.save(); ctx.translate(22, 8 - legLift.back); ctx.rotate(-0.28 + legLift.back * 0.03);
     ctx.fillStyle = rgb(skin);
-    ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.3; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(10, 10); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(2, 8); ctx.lineTo(4, 12); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-3, 8); ctx.lineTo(-3, 12); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 7.2, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(4, 3.4); ctx.lineTo(6.4, 6.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.5, 4.6); ctx.lineTo(1, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, 4.4); ctx.lineTo(-4.4, 7.6); ctx.stroke();
     ctx.restore();
 
-    // near front leg — reaches slightly forward
-    ctx.save(); ctx.translate(-26, 15 - legLift.front); ctx.rotate(0.34 - legLift.front * 0.03);
+    // near front leg — reaches slightly forward, low and grounded
+    ctx.save(); ctx.translate(-22, 8 - legLift.front); ctx.rotate(0.30 - legLift.front * 0.03);
     ctx.fillStyle = rgb(skin);
-    ctx.beginPath(); ctx.ellipse(0, 0, 13, 8.4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.3; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(-10, 10.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-1, 8.4); ctx.lineTo(-1, 12.6); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(4, 8); ctx.lineTo(6.5, 12); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 7.6, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-4, 3.4); ctx.lineTo(-6.6, 6.8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.4, 4.8); ctx.lineTo(-0.6, 8.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.2, 4.2); ctx.lineTo(5, 7.4); ctx.stroke();
     ctx.restore();
 
     // --- head & neck, forward = +x ---
@@ -528,32 +541,51 @@
     ctx.restore();
   }
 
-  // A quieter, flatter silhouette used for the pool reflection.
+  // The pool reflection — a true mirror about the water-surface line `py`
+  // (the same ground line the real turtle stands on), fading with depth and
+  // broken by soft ripple bands so it reads as water, not a second turtle.
   function turtleReflection(px, py, scaleIn, facing, light, mono, t, K) {
     var scale = scaleIn * TURTLE_SCALE;
+    var rw = 150 * scale, rh = 150 * scale;
+
     ctx.save();
-    ctx.translate(px, py - TURTLE_FOOT * scale * 0.3);
-    ctx.scale(facing < 0 ? -scale : scale, -scale * 0.86);
-    ctx.globalAlpha = 0.22;
-    var shellTop = desat(mix([30, 36, 30], [46, 40, 30], light), mono);
+    ctx.beginPath(); ctx.rect(px - rw, py, rw * 2, rh); ctx.clip();
+
+    // mirror everything below about the horizontal line y = py
+    ctx.translate(0, 2 * py);
+    ctx.scale(1, -1);
+    ctx.translate(px, py - TURTLE_FOOT * scale);
+    ctx.scale(facing < 0 ? -scale : scale, scale);
+    ctx.globalAlpha = 0.32;
+    var shellTop = desat(mix([34, 40, 33], [52, 44, 32], light), mono);
+    var skin = desat(mix([70, 82, 60], [158, 138, 76], light * 0.55), mono);
     ctx.fillStyle = rgb(shellTop);
     ctx.beginPath();
-    ctx.moveTo(-36, 20);
-    ctx.bezierCurveTo(-42, -6, -30, -22, 0, -23);
-    ctx.bezierCurveTo(30, -22, 42, -6, 36, 20);
-    ctx.quadraticCurveTo(0, 27, -36, 20);
+    ctx.moveTo(-35, 17);
+    ctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
+    ctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
+    ctx.quadraticCurveTo(2, 24, -35, 17);
     ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-44, 1, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath(); ctx.ellipse(-45, -1, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(23, 8, 7, 6, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-23, 8, 7.5, 6.2, 0.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    // ripple break lines across the reflection so it reads as water, not paint
+
+    // fade with depth + gentle ripple breakup, drawn in plain screen space
     ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    for (var i = 0; i < 5; i++) {
-      var yy = py + 6 + i * 9;
-      var off = K ? Math.sin(t / 700 + i * 1.7) * 5 : 0;
-      ctx.fillStyle = rgb([0, 0, 0], 0.06);
-      ctx.fillRect(px - 70 + off, yy, 140, 2.4);
+    ctx.beginPath(); ctx.rect(px - rw, py, rw * 2, rh); ctx.clip();
+    for (var i = 0; i < 7; i++) {
+      var yy = py + 4 + i * (rh / 7);
+      var off = K ? Math.sin(t / 650 + i * 1.6) * 3 * scale : 0;
+      ctx.fillStyle = rgb(MIRE, 0.09 + i * 0.02);
+      ctx.fillRect(px - rw + off, yy, rw * 2, rh / 7 * 0.5);
     }
+    var fadeG = ctx.createLinearGradient(0, py, 0, py + rh);
+    fadeG.addColorStop(0, rgb(MIRE, 0));
+    fadeG.addColorStop(1, rgb(MIRE, 0.85));
+    ctx.fillStyle = fadeG;
+    ctx.fillRect(px - rw, py, rw * 2, rh);
     ctx.restore();
   }
 
@@ -858,7 +890,7 @@
     var scaleBase = clamp(W / 900, 0.72, 1.4);
     var facing = world.turtle ? (world.turtle.facing || 1) : 1;
     if (anchor.reflect) {
-      turtleReflection(anchor.x, anchor.y + 6, scaleBase * anchor.scale, facing, light, mono, t, K);
+      turtleReflection(anchor.x, anchor.y, scaleBase * anchor.scale, facing, light, mono, t, K);
     }
 
     // companions (frog/heron) — fen is placed on the log's open end below
