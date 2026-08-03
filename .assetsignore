@@ -6,3 +6,8 @@ readme.md
 styleguide.md
 wrangler.jsonc
 .assetsignore
+
+# Turtle game — internal design docs and builder notes (kept in repo, not served)
+turtle/BIBLE.md
+turtle/CONTRACT.md
+turtle/NOTES_*.md

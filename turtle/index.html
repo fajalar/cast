@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B1210">
+<title>The Warmth He Kept</title>
+<meta name="description" content="A turtle who has done something leaves his bog. Tap to give him warmth. A slow, quiet story about grief and forgiveness.">
+<style>
+  :root{
+    --mire:#0B1210; --silt:#16221B; --reed:#3C523F; --reed-lit:#5E7A5A;
+    --cold:#4A6B7A; --slate:#8AA0A6; --pale:#E8E4D5;
+    --dim:rgba(232,228,213,.44); --faint:rgba(232,228,213,.15);
+    --amber:#C6853F; --gold:#E9B863; --warm:#FFE8B0; --blood:#B24A38;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--mire);color:var(--pale);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    overscroll-behavior:none;overflow:hidden;touch-action:none;user-select:none}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  /* Text/overlay layer */
+  #ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;
+    justify-content:flex-end;align-items:center;padding:0 8vw calc(10vh + env(safe-area-inset-bottom))}
+  #line{max-width:36rem;text-align:center;font-size:clamp(1.25rem,4.4vw,1.9rem);
+    line-height:1.4;font-weight:400;letter-spacing:.01em;opacity:0;
+    transition:opacity 1.6s ease;text-shadow:0 2px 24px rgba(0,0,0,.55)}
+  #line.who-frog{color:#bcd6a6}#line.who-heron{color:#cdd7db}
+  #line.who-beaver{color:#d8c1a0}#line.who-crow{color:#b9c0c6}
+  #line.who-fen{color:var(--gold)}
+  #chapter{position:fixed;top:calc(6vh + env(safe-area-inset-top));left:0;right:0;
+    text-align:center;color:var(--faint);text-transform:uppercase;letter-spacing:.4em;
+    font-size:.72rem;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;opacity:0;
+    transition:opacity 1.4s ease}
+  /* Overlays: title / gate / end */
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;
+    align-items:center;text-align:center;padding:8vw;pointer-events:auto;
+    background:radial-gradient(120% 90% at 50% 60%,rgba(11,18,16,.2),rgba(11,18,16,.86))}
+  .screen.show{display:flex;animation:fade 1.4s ease both}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .screen h1{font-size:clamp(2rem,7vw,3.2rem);font-weight:500;margin:0 0 .4em;letter-spacing:.01em}
+  .screen p{color:var(--dim);font-size:clamp(1.05rem,3.4vw,1.3rem);max-width:24rem;margin:.2em 0 1.6em;line-height:1.5}
+  .btn{pointer-events:auto;cursor:pointer;background:rgba(233,184,99,.06);color:var(--gold);
+    border:1px solid rgba(233,184,99,.32);border-radius:2px;padding:.7em 1.6em;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.82rem;letter-spacing:.12em;
+    text-transform:uppercase;transition:background .3s,border-color .3s}
+  .btn:hover{background:rgba(233,184,99,.12);border-color:rgba(233,184,99,.5)}
+  .unlock{margin-top:2.2rem;display:flex;gap:.5rem;align-items:center;opacity:.7}
+  .unlock input{background:transparent;border:none;border-bottom:1px solid var(--faint);
+    color:var(--pale);font-family:ui-monospace,monospace;font-size:.8rem;padding:.3em .2em;
+    letter-spacing:.1em;width:9rem;text-align:center}
+  .unlock input:focus{outline:none;border-color:rgba(233,184,99,.5)}
+  .hint{color:var(--faint);font-size:.66rem;font-family:ui-monospace,monospace;letter-spacing:.14em;margin-top:.8em;text-transform:uppercase}
+  #sound{position:fixed;top:calc(5vh + env(safe-area-inset-top));right:5vw;pointer-events:auto;
+    cursor:pointer;color:var(--faint);font-family:ui-monospace,monospace;font-size:.66rem;
+    letter-spacing:.14em;background:none;border:none;text-transform:uppercase;z-index:5}
+  #sound:hover{color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){#line{transition-duration:.4s}}
+</style>
+</head>
+<body>
+  <div id="stage"><canvas id="c"></canvas></div>
+  <div id="ui"><div id="line"></div></div>
+  <div id="chapter"></div>
+  <button id="sound">sound off</button>
+
+  <div class="screen" id="title">
+    <h1>The Warmth He Kept</h1>
+    <p>A turtle leaves his bog.<br>Tap, gently, to give him warmth — and to help him go on.</p>
+    <button class="btn" id="begin">Begin</button>
+    <div class="unlock">
+      <input id="pass" placeholder="passphrase" autocomplete="off" spellcheck="false" aria-label="unlock passphrase">
+    </div>
+    <div class="hint">a little each day</div>
+  </div>
+
+  <div class="screen" id="gate">
+    <h1>Rest now.</h1>
+    <p id="gatemsg">That is enough for today. Grief keeps the time it keeps. Come back tomorrow, and give him a little more.</p>
+    <div class="unlock">
+      <input id="pass2" placeholder="passphrase" autocomplete="off" spellcheck="false" aria-label="unlock passphrase">
+    </div>
+  </div>
+
+  <div class="screen" id="end">
+    <h1>For you, Fen.</h1>
+    <p id="endmsg">He kept the place open. He kept basking.</p>
+    <button class="btn" id="again">Again</button>
+  </div>
+
+  <script src="js/story.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/engine.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function(){
+      window.TW.Engine.init({
+        canvas: document.getElementById("c"),
+        story: window.TW.STORY,
+        render: window.TW.Render,
+        audio: window.TW.Audio,
+        dom: {
+          line: document.getElementById("line"),
+          chapter: document.getElementById("chapter"),
+          title: document.getElementById("title"),
+          gate: document.getElementById("gate"),
+          gatemsg: document.getElementById("gatemsg"),
+          end: document.getElementById("end"),
+          endmsg: document.getElementById("endmsg"),
+          begin: document.getElementById("begin"),
+          again: document.getElementById("again"),
+          pass: document.getElementById("pass"),
+          pass2: document.getElementById("pass2"),
+          sound: document.getElementById("sound"),
+        }
+      });
+    });
+  </script>
+</body>
+</html>

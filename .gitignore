@@ -1,0 +1,8 @@
+# Throwaway screenshot/test artifacts and local harness scripts (turtle game dev)
+scene_*.png
+scratch_*.png
+shot.cjs
+shot.mjs
+shotj.cjs
+/scratchpad/
+turtle/scratchpad/
