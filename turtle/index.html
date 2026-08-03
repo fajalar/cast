@@ -36,11 +36,13 @@
   /* Overlays: title / gate / end */
   .screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;
     align-items:center;text-align:center;padding:8vw;pointer-events:auto;
-    background:radial-gradient(120% 90% at 50% 60%,rgba(11,18,16,.2),rgba(11,18,16,.86))}
+    background:radial-gradient(130% 100% at 50% 52%,rgba(9,14,13,.62),rgba(9,14,13,.93))}
   .screen.show{display:flex;animation:fade 1.4s ease both}
   @keyframes fade{from{opacity:0}to{opacity:1}}
-  .screen h1{font-size:clamp(2rem,7vw,3.2rem);font-weight:500;margin:0 0 .4em;letter-spacing:.01em}
-  .screen p{color:var(--dim);font-size:clamp(1.05rem,3.4vw,1.3rem);max-width:24rem;margin:.2em 0 1.6em;line-height:1.5}
+  .screen h1{font-size:clamp(2rem,7vw,3.2rem);font-weight:500;margin:0 0 .4em;letter-spacing:.01em;
+    text-shadow:0 2px 30px rgba(0,0,0,.7)}
+  .screen p{color:var(--dim);font-size:clamp(1.05rem,3.4vw,1.3rem);max-width:24rem;margin:.2em 0 1.6em;
+    line-height:1.5;text-shadow:0 1px 20px rgba(0,0,0,.6)}
   .btn{pointer-events:auto;cursor:pointer;background:rgba(233,184,99,.06);color:var(--gold);
     border:1px solid rgba(233,184,99,.32);border-radius:2px;padding:.7em 1.6em;
     font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.82rem;letter-spacing:.12em;
@@ -67,7 +69,7 @@
 
   <div class="screen" id="title">
     <h1>The Warmth He Kept</h1>
-    <p>A turtle leaves his bog.<br>Tap, gently, to give him warmth — and to help him go on.</p>
+    <p>A turtle leaves his bog.<br>Tap, gently, to give him warmth, and to help him go on.</p>
     <button class="btn" id="begin">Begin</button>
     <div class="unlock">
       <input id="pass" placeholder="passphrase" autocomplete="off" spellcheck="false" aria-label="unlock passphrase">

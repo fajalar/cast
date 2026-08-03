@@ -227,6 +227,9 @@
     return clamp(LINE_HOLD_MIN + len * LINE_HOLD_PER_CHAR, LINE_HOLD_MIN, LINE_HOLD_MAX);
   }
   function updateLine(t, progressFrac) {
+    // Guard: if a scene completion flipped us out of play this frame (e.g. the
+    // final scene ended the game), don't re-surface the caption over the overlay.
+    if (S.mode !== "play") return;
     var sc = scene();
     var vis = S.story.linesUpTo(sc.id, progressFrac);
     if (!vis.length) { return; }
@@ -276,6 +279,13 @@
     ["title", "gate", "end"].forEach(function (k) {
       S.dom[k].classList.toggle("show", k === id);
     });
+    // When any overlay (title/gate/end) is up, clear the in-world caption and
+    // chapter label so overlay copy never collides with them.
+    if (id) {
+      if (S.dom.line) S.dom.line.style.opacity = 0;
+      if (S.dom.chapter) S.dom.chapter.style.opacity = 0;
+      S.curLine = null; S.shownLineKey = "";
+    }
   }
   function startPlay() {
     S.mode = "play"; S.pendingGate = false; showScreen(null);
