@@ -368,123 +368,143 @@
   }
 
   // ================= the painted turtle =================
-  // Local frame: +x is forward (the direction of travel / gaze).
+  // Local frame: +x is forward (the direction of travel / gaze). Draw order
+  // matters for a readable silhouette: shell first, then legs overlapping
+  // its rim (so they are visible, not painted over), then head last.
   function turtleCore(sc, mono, light, gait, breathe, blink, legLift) {
-    var shellTop = desat(mix([30, 36, 30], [46, 40, 30], light), mono);
-    var shellDeep = desat(mix([16, 20, 17], [28, 24, 18], light), mono);
-    var scuteLine = desat(mix([54, 62, 50], mix(GOLD, [90, 96, 76], 0.5), light), mono);
-    var skin = desat(mix([64, 74, 56], [150, 132, 74], light * 0.55), mono);
-    var stripe = desat(mix([150, 150, 90], [224, 200, 96], light * 0.6 + 0.3), mono);
+    var shellTop = desat(mix([34, 40, 33], [52, 44, 32], light), mono);
+    var shellDeep = desat(mix([15, 19, 16], [26, 22, 17], light), mono);
+    var scuteLine = desat(mix([58, 68, 55], mix(GOLD, [96, 100, 78], 0.5), light), mono);
+    var skin = desat(mix([70, 82, 60], [158, 138, 76], light * 0.55), mono);
+    var skinDeep = desat(mix([46, 56, 40], [104, 88, 50], light * 0.5), mono);
+    var stripe = desat(mix([158, 156, 92], [230, 204, 100], light * 0.6 + 0.3), mono);
 
     ctx.save();
     ctx.scale(1, breathe);
 
-    // far-side (hinted) legs, mostly hidden — gives depth without clutter
-    ctx.fillStyle = rgb(mix(skin, MIRE, 0.35));
-    ctx.beginPath(); ctx.ellipse(20, 17 - legLift.back * 0.4, 8, 5, -0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-19, 17 - legLift.front * 0.4, 9, 5, 0.3, 0, Math.PI * 2); ctx.fill();
-
-    // near back leg (stubby, webbed hint)
-    ctx.fillStyle = rgb(skin);
-    ctx.save(); ctx.translate(24, 19 - legLift.back); ctx.rotate(-0.3 + legLift.back * 0.02);
-    ctx.beginPath(); ctx.ellipse(0, 0, 11, 6.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = rgb(mix(skin, MIRE, 0.5)); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(7, 3); ctx.lineTo(10, 6); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(4, 5); ctx.lineTo(6, 8); ctx.stroke();
-    ctx.restore();
-
-    // near front leg
-    ctx.save(); ctx.translate(-24, 19 - legLift.front); ctx.rotate(0.32 - legLift.front * 0.02);
-    ctx.beginPath(); ctx.ellipse(0, 0, 12, 6.8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = rgb(mix(skin, MIRE, 0.5)); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-7, 3); ctx.lineTo(-11, 6.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-3, 5.5); ctx.lineTo(-5, 8.5); ctx.stroke();
-    ctx.restore();
-
-    // tail hint
-    ctx.fillStyle = rgb(skin);
-    ctx.beginPath(); ctx.moveTo(30, 16); ctx.quadraticCurveTo(37, 18, 34, 22); ctx.quadraticCurveTo(30, 20, 30, 16); ctx.fill();
-
     // --- domed carapace, flush at the base (not a lens) ---
     ctx.beginPath();
-    ctx.moveTo(-36, 20);
-    ctx.bezierCurveTo(-42, -6, -30, -22, 0, -23);
-    ctx.bezierCurveTo(30, -22, 42, -6, 36, 20);
-    ctx.quadraticCurveTo(0, 27, -36, 20);
+    ctx.moveTo(-35, 17);
+    ctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
+    ctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
+    ctx.quadraticCurveTo(2, 24, -35, 17);
     ctx.closePath();
-    var domeG = ctx.createLinearGradient(0, -23, 0, 20);
+    var domeG = ctx.createLinearGradient(-10, -24, 6, 18);
     domeG.addColorStop(0, rgb(shellTop));
     domeG.addColorStop(1, rgb(shellDeep));
     ctx.fillStyle = domeG;
     ctx.fill();
 
-    // marginal scutes — red-orange, sparingly, along the rear rim only
-    ctx.fillStyle = rgb(desat(BLOOD, mono), 0.55);
-    for (var m = -1; m <= 3; m++) {
-      ctx.beginPath();
-      ctx.ellipse(10 + m * 8, 18 + Math.abs(m) * 0.6, 3.6, 2.2, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     // vertebral + pleural scute seams — hand-felt, asymmetric, not a grid
-    ctx.strokeStyle = rgb(scuteLine, 0.6);
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = rgb(scuteLine, 0.55);
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(-2, -21); ctx.quadraticCurveTo(3, -4, -1, 19);
+    ctx.moveTo(2, -23); ctx.quadraticCurveTo(6, -3, 1, 17);
     ctx.stroke();
-    var seams = [[-24, -8, -30, 16], [-9, -18, -14, 15], [10, -19, 13, 16], [24, -9, 29, 15]];
+    var seams = [
+      [-13, -20, -22, -6, -27, 11],
+      [-2, -21, 6, -8, 4, 12],
+      [12, -19, 20, -4, 22, 13],
+      [26, -12, 33, 1, 30, 14]
+    ];
     for (var s = 0; s < seams.length; s++) {
       var q = seams[s];
       ctx.beginPath();
-      ctx.moveTo(q[0] * 0.35, -20 + s * 0.3);
-      ctx.quadraticCurveTo(q[0], q[1], q[2], q[3]);
+      ctx.moveTo(q[0] * 0.3, -20);
+      ctx.bezierCurveTo(q[0], q[1], q[2], q[3], q[4], q[5]);
       ctx.stroke();
     }
-    // subtle rim seam
-    ctx.strokeStyle = rgb(shellDeep, 0.7); ctx.lineWidth = 1.2;
+    // rim seam — where the marginal band begins
+    ctx.strokeStyle = rgb(shellDeep, 0.65); ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(-36, 15); ctx.quadraticCurveTo(0, 24, 36, 15);
+    ctx.moveTo(-34, 12); ctx.quadraticCurveTo(1, 20, 35, 11);
     ctx.stroke();
+    // marginal scutes — red-orange, sparingly, riding the rear rim only
+    ctx.fillStyle = rgb(desat(BLOOD, mono), 0.62);
+    for (var m = 0; m <= 4; m++) {
+      var mx = 4 + m * 7.4;
+      var my = 13 + Math.sin(m * 0.9) * 1.4 + m * 0.6;
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 3.4, 2, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // far-side (hinted) legs — a sliver of depth behind the near legs
+    ctx.fillStyle = rgb(mix(skinDeep, MIRE, 0.3));
+    ctx.beginPath(); ctx.ellipse(21, 13 - legLift.back * 0.4, 7, 8, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-20, 13 - legLift.front * 0.4, 7.5, 8.5, 0.15, 0, Math.PI * 2); ctx.fill();
+
+    // tail, tucked at the rear rim
+    ctx.fillStyle = rgb(skinDeep);
+    ctx.beginPath(); ctx.moveTo(31, 12); ctx.quadraticCurveTo(39, 15, 35, 20); ctx.quadraticCurveTo(30, 17, 31, 12); ctx.fill();
+
+    // near back leg — stubby, planted, toes visible (overlaps the rim)
+    ctx.save(); ctx.translate(25, 15 - legLift.back); ctx.rotate(-0.32 + legLift.back * 0.03);
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(10, 10); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(2, 8); ctx.lineTo(4, 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, 8); ctx.lineTo(-3, 12); ctx.stroke();
+    ctx.restore();
+
+    // near front leg — reaches slightly forward
+    ctx.save(); ctx.translate(-26, 15 - legLift.front); ctx.rotate(0.34 - legLift.front * 0.03);
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath(); ctx.ellipse(0, 0, 13, 8.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(-10, 10.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-1, 8.4); ctx.lineTo(-1, 12.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, 8); ctx.lineTo(6.5, 12); ctx.stroke();
+    ctx.restore();
 
     // --- head & neck, forward = +x ---
     ctx.fillStyle = rgb(skin);
     ctx.beginPath();
-    ctx.ellipse(-34, 2, 7, 6, 0.1, 0, Math.PI * 2); ctx.fill(); // neck stub
+    ctx.ellipse(-32, 0, 8, 6.5, 0.08, 0, Math.PI * 2); ctx.fill(); // neck stub
     var headDip = sc.headDip;
-    ctx.save(); ctx.translate(-44, 1 + headDip);
-    ctx.rotate(0.05 + headDip * 0.01);
-    ctx.beginPath(); ctx.ellipse(0, 0, 11, 7.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(-45, -1 + headDip);
+    ctx.rotate(0.06 + headDip * 0.012);
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 8.2, 0, 0, Math.PI * 2); ctx.fill();
     // yellow stripes on head/neck
-    ctx.strokeStyle = rgb(stripe, 0.9); ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(6, -4); ctx.quadraticCurveTo(-4, -5, -9, -2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(7, 1); ctx.quadraticCurveTo(-3, 1.5, -9, 2.5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(6, 5); ctx.quadraticCurveTo(-2, 6.5, -7, 6); ctx.stroke();
+    ctx.strokeStyle = rgb(stripe, 0.92); ctx.lineWidth = 1.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(7, -4.4); ctx.quadraticCurveTo(-4, -5.6, -10, -2.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, 1); ctx.quadraticCurveTo(-3, 1.6, -10, 2.8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7, 5.6); ctx.quadraticCurveTo(-2, 7, -8, 6.4); ctx.stroke();
     // eye + blink
-    ctx.fillStyle = rgb([12, 13, 11]);
-    if (blink) { ctx.strokeStyle = rgb(skin); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-7, -1); ctx.lineTo(-2, -1); ctx.stroke(); }
-    else { ctx.beginPath(); ctx.arc(-5, -1, 1.5, 0, Math.PI * 2); ctx.fill(); }
+    if (blink) { ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-8, -1.5); ctx.lineTo(-2.5, -1.5); ctx.stroke(); }
+    else {
+      ctx.fillStyle = rgb([14, 15, 12]);
+      ctx.beginPath(); ctx.arc(-5.5, -1.5, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgb(PALE, 0.5);
+      ctx.beginPath(); ctx.arc(-5, -2, 0.6, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
     ctx.restore(); // breathe scale
   }
 
-  function turtle(px, py, scale, facing, light, warmth, mono, gait, t, K, reduceMotion) {
+  var TURTLE_SCALE = 1.85; // visual size boost — he is the emotional anchor, must read clearly
+  var TURTLE_FOOT = 17;    // local-unit distance from body origin down to the ground contact
+
+  function turtle(px, py, scaleIn, facing, light, warmth, mono, gait, t, K, reduceMotion) {
+    var scale = scaleIn * TURTLE_SCALE;
     ctx.save();
-    ctx.translate(px, py);
+    ctx.translate(px, py - TURTLE_FOOT * scale);
 
     // contact shadow, grounds him on whatever surface he's on
-    ctx.fillStyle = rgb(MIRE, 0.30);
-    ctx.beginPath(); ctx.ellipse(0, 4 * scale, 34 * scale, 8 * scale, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgb(MIRE, 0.32);
+    ctx.beginPath(); ctx.ellipse(0, TURTLE_FOOT * scale + 2, 33 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
 
     // warmth bloom — soft, layered, never garish
     if (warmth > 0.008) {
-      var r = (110 + warmth * 130) * scale;
-      var g = ctx.createRadialGradient(0, -6 * scale, 0, 0, -6 * scale, r);
-      g.addColorStop(0, rgb(WARM, 0.16 * warmth));
-      g.addColorStop(0.45, rgb(mix(WARM, GOLD, 0.4), 0.08 * warmth));
+      var r = (100 + warmth * 120) * scale;
+      var g = ctx.createRadialGradient(0, -4 * scale, 0, 0, -4 * scale, r);
+      g.addColorStop(0, rgb(WARM, 0.15 * warmth));
+      g.addColorStop(0.45, rgb(mix(WARM, GOLD, 0.4), 0.075 * warmth));
       g.addColorStop(1, rgb(WARM, 0));
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, -6 * scale, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -4 * scale, r, 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.scale(facing < 0 ? -scale : scale, scale);
@@ -509,9 +529,10 @@
   }
 
   // A quieter, flatter silhouette used for the pool reflection.
-  function turtleReflection(px, py, scale, facing, light, mono, t, K) {
+  function turtleReflection(px, py, scaleIn, facing, light, mono, t, K) {
+    var scale = scaleIn * TURTLE_SCALE;
     ctx.save();
-    ctx.translate(px, py);
+    ctx.translate(px, py - TURTLE_FOOT * scale * 0.3);
     ctx.scale(facing < 0 ? -scale : scale, -scale * 0.86);
     ctx.globalAlpha = 0.22;
     var shellTop = desat(mix([30, 36, 30], [46, 40, 30], light), mono);
@@ -791,11 +812,11 @@
       var c = cast[i];
       var cx = W * (c.x != null ? c.x : 0.7);
       if (c.who === "frog") {
-        var fy = horizon + 24;
-        frog(cx * 0.72 + W * 0.1, fy, 1.05, world.t, mono, K);
+        var fy = horizon + 30;
+        frog(cx * 0.72 + W * 0.1, fy, 1.7, world.t, mono, K);
       } else if (c.who === "heron") {
         var hx = clamp(cx, W * 0.6, W * 0.88);
-        heron(hx, horizon - 6, 1.08, world.t, mono, K);
+        heron(hx, horizon - 4, 1.6, world.t, mono, K);
       } else if (c.who === "fen") {
         // placed narratively in the log's open end, not at the generic slot
         continue; // handled by caller once log anchor is known
@@ -847,7 +868,7 @@
         if (world.cast[i].who === "fen") {
           var of = anchor.onLog.openF != null ? anchor.onLog.openF : 0.3;
           var ox = anchor.onLog.x0 + (anchor.onLog.x1 - anchor.onLog.x0) * of;
-          fenGhost(ox, anchor.onLog.surf(of), 0.82, light, mono, t, K);
+          fenGhost(ox, anchor.onLog.surf(of) - 12, 1.5, light, mono, t, K);
         }
       }
     } else if (env === "bog") {
