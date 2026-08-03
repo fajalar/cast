@@ -40,9 +40,23 @@
   }
 
   var ctx, W = 0, H = 0, DPR = 1, cv;
+  // offscreen buffer used only for the pool mirror's soft feather mask (Fix #1):
+  // allocated once here / resized on resize(), never per-frame.
+  var rbuf, rbctx;
 
-  function init(canvas) { cv = canvas; ctx = canvas.getContext("2d"); }
-  function resize(w, h, dpr) { W = w; H = h; DPR = dpr; }
+  function init(canvas) {
+    cv = canvas; ctx = canvas.getContext("2d");
+    rbuf = document.createElement("canvas");
+    rbctx = rbuf.getContext("2d");
+  }
+  function resize(w, h, dpr) {
+    W = w; H = h; DPR = dpr;
+    if (rbctx) {
+      rbuf.width = Math.max(1, Math.round(w * dpr));
+      rbuf.height = Math.max(1, Math.round(h * dpr));
+      rbctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
 
   function lightColor(v) { return rgb(mix(COLD, GOLD, clamp(v, 0, 1))); }
 
@@ -145,20 +159,20 @@
 
     if (env === "storm") { turbulence(t, mono, horizon, K); return; }
     if (env === "pool") { mirrorCalm(t, mono, light, horizon, K); return; }
+    if (env === "stream") { streamCurrent(t, mono, light, horizon, K); return; }
 
     var shimmer = desat(mix([120, 150, 150], GOLD, light), mono);
-    var lines = env === "stream" ? 9 : 6;
+    var lines = 6;
     ctx.save();
     for (var i = 0; i < lines; i++) {
-      var y = horizon + (H - horizon) * (0.06 + i * (env === "stream" ? 0.1 : 0.14));
+      var y = horizon + (H - horizon) * (0.06 + i * 0.14);
       var a = (0.05 + 0.05 * Math.sin(t / 900 + i)) * (env === "log" ? 1.4 : 1);
       ctx.strokeStyle = rgb(shimmer, clamp(a, 0, 0.22));
       ctx.lineWidth = Math.max(1, DPR);
       ctx.beginPath();
-      var drift = env === "stream" ? t / 260 : t / 700;
-      var slope = env === "stream" ? 0.35 : 0;
+      var drift = t / 700;
       for (var x = 0; x <= W; x += 14) {
-        var yy = y + slope * (x / W) * 18 + (K ? Math.sin(x / 60 + drift + i) * (2 + i * 0.5) : 0);
+        var yy = y + (K ? Math.sin(x / 60 + drift + i) * (2 + i * 0.5) : 0);
         if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
       }
       ctx.stroke();
@@ -178,6 +192,51 @@
       if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
     }
     ctx.stroke();
+  }
+
+  // stream: a real crossing — a shaded current-channel band plus dashed
+  // current lines that push continuously in one horizontal direction (using
+  // world.t for motion), nearer rows faster/longer than far ones so it reads
+  // as flowing water, not the still glass of the pool or the flat bog water.
+  // reduceMotion calms the push to a slow drift rather than stopping it dead.
+  function streamCurrent(t, mono, light, horizon, K) {
+    var col = desat(mix([168, 194, 194], GOLD, light * 0.3), mono);
+    // the current-channel: a visibly deeper, faster-looking mid-band
+    var chan = ctx.createLinearGradient(0, horizon, 0, H);
+    chan.addColorStop(0, rgb(mix(COLD, MIRE, 0.32), 0.14));
+    chan.addColorStop(0.4, rgb(mix(SLATE, COLD, 0.55), 0.16));
+    chan.addColorStop(0.72, rgb(mix(COLD, MIRE, 0.18), 0.17));
+    chan.addColorStop(1, rgb(mix(COLD, MIRE, 0.36), 0.09));
+    ctx.fillStyle = chan;
+    ctx.fillRect(0, horizon, W, H - horizon);
+
+    var rows = 8;
+    var speed = K ? 1 : 0.15;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (var i = 0; i < rows; i++) {
+      var f = i / (rows - 1); // 0 near horizon .. 1 near viewer
+      var y = horizon + (H - horizon) * (0.08 + f * 0.86);
+      var len = lerp(22, 60, f);
+      var gap = len * (1.3 + (i % 2) * 0.3);
+      var period = len + gap;
+      var vspeed = lerp(55, 170, f) * speed; // nearer water pushes faster
+      var phase = (t / 1000) * vspeed;
+      var startX = ((i * 43 + phase) % period) - period;
+      var baseA = 0.14 + f * 0.22;
+      ctx.lineWidth = lerp(1.1, 2.6, f);
+      for (var x = startX; x < W + period; x += period) {
+        var yy = y + (K ? Math.sin(x / 150 + t / 1500 + i) * 1.6 : 0);
+        // dim tail -> bright leading edge: a short motion-trail that reads
+        // unmistakably as a push in one horizontal direction, even in a
+        // single still frame.
+        ctx.strokeStyle = rgb(col, baseA * 0.35);
+        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + len * 0.55, yy + 0.9); ctx.stroke();
+        ctx.strokeStyle = rgb(col, baseA);
+        ctx.beginPath(); ctx.moveTo(x + len * 0.5, yy + 0.8); ctx.lineTo(x + len, yy + 1.6); ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   // storm: choppy, jagged, restless — not smooth sine, real turbulence
@@ -542,51 +601,89 @@
   }
 
   // The pool reflection — a true mirror about the water-surface line `py`
-  // (the same ground line the real turtle stands on), fading with depth and
-  // broken by soft ripple bands so it reads as water, not a second turtle.
+  // (the same ground line the real turtle stands on). Drawn into an offscreen
+  // buffer, then masked with soft alpha falloffs — vertical (fades fully to
+  // transparent well above any bottom edge) and elliptical horizontal (fades
+  // left/right) — so the mirror dissolves into the ACTUAL water gradient
+  // already painted beneath it: no rectangle, no seams, no dark panel, and
+  // the ripple breakup is soft wavy strokes rather than hard full-width bars.
   function turtleReflection(px, py, scaleIn, facing, light, mono, t, K) {
+    if (!rbctx) return;
     var scale = scaleIn * TURTLE_SCALE;
     var rw = 150 * scale, rh = 150 * scale;
 
-    ctx.save();
-    ctx.beginPath(); ctx.rect(px - rw, py, rw * 2, rh); ctx.clip();
+    rbctx.clearRect(0, 0, W, H);
 
-    // mirror everything below about the horizontal line y = py
-    ctx.translate(0, 2 * py);
-    ctx.scale(1, -1);
-    ctx.translate(px, py - TURTLE_FOOT * scale);
-    ctx.scale(facing < 0 ? -scale : scale, scale);
-    ctx.globalAlpha = 0.32;
+    // --- the mirrored turtle, drawn into the buffer at full local alpha ---
+    rbctx.save();
+    rbctx.translate(0, 2 * py);
+    rbctx.scale(1, -1);
+    rbctx.translate(px, py - TURTLE_FOOT * scale);
+    rbctx.scale(facing < 0 ? -scale : scale, scale);
+    rbctx.globalAlpha = 0.34;
     var shellTop = desat(mix([34, 40, 33], [52, 44, 32], light), mono);
     var skin = desat(mix([70, 82, 60], [158, 138, 76], light * 0.55), mono);
-    ctx.fillStyle = rgb(shellTop);
-    ctx.beginPath();
-    ctx.moveTo(-35, 17);
-    ctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
-    ctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
-    ctx.quadraticCurveTo(2, 24, -35, 17);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = rgb(skin);
-    ctx.beginPath(); ctx.ellipse(-45, -1, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(23, 8, 7, 6, -0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-23, 8, 7.5, 6.2, 0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    rbctx.fillStyle = rgb(shellTop);
+    rbctx.beginPath();
+    rbctx.moveTo(-35, 17);
+    rbctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
+    rbctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
+    rbctx.quadraticCurveTo(2, 24, -35, 17);
+    rbctx.closePath(); rbctx.fill();
+    rbctx.fillStyle = rgb(skin);
+    rbctx.beginPath(); rbctx.ellipse(-45, -1, 12, 8, 0, 0, Math.PI * 2); rbctx.fill();
+    rbctx.beginPath(); rbctx.ellipse(23, 8, 7, 6, -0.2, 0, Math.PI * 2); rbctx.fill();
+    rbctx.beginPath(); rbctx.ellipse(-23, 8, 7.5, 6.2, 0.2, 0, Math.PI * 2); rbctx.fill();
+    rbctx.restore();
 
-    // fade with depth + gentle ripple breakup, drawn in plain screen space
-    ctx.save();
-    ctx.beginPath(); ctx.rect(px - rw, py, rw * 2, rh); ctx.clip();
-    for (var i = 0; i < 7; i++) {
-      var yy = py + 4 + i * (rh / 7);
-      var off = K ? Math.sin(t / 650 + i * 1.6) * 3 * scale : 0;
-      ctx.fillStyle = rgb(MIRE, 0.09 + i * 0.02);
-      ctx.fillRect(px - rw + off, yy, rw * 2, rh / 7 * 0.5);
+    // --- soft ripple breakup: low-alpha wavy strokes, never a hard band ---
+    rbctx.save();
+    for (var i = 0; i < 5; i++) {
+      var yy = py + 8 + i * (rh / 5.4);
+      var wob = K ? Math.sin(t / 700 + i * 1.7) * 4 * scale : 0;
+      rbctx.strokeStyle = rgb(mix(shellTop, SLATE, 0.4), 0.045 + i * 0.01);
+      rbctx.lineWidth = 1.6 + i * 0.5;
+      rbctx.beginPath();
+      for (var x = -rw; x <= rw; x += 10) {
+        var yw = yy + Math.sin((x + wob) / 44 + i * 1.15 + (K ? t / 950 : 0)) * (2 + i * 0.45);
+        if (x === -rw) rbctx.moveTo(px + x, yw); else rbctx.lineTo(px + x, yw);
+      }
+      rbctx.stroke();
     }
-    var fadeG = ctx.createLinearGradient(0, py, 0, py + rh);
-    fadeG.addColorStop(0, rgb(MIRE, 0));
-    fadeG.addColorStop(1, rgb(MIRE, 0.85));
-    ctx.fillStyle = fadeG;
-    ctx.fillRect(px - rw, py, rw * 2, rh);
-    ctx.restore();
+    rbctx.restore();
+
+    // --- feather pass 1: fade fully transparent well before the bottom ---
+    rbctx.save();
+    rbctx.globalCompositeOperation = "destination-in";
+    var gv = rbctx.createLinearGradient(0, py, 0, py + rh);
+    gv.addColorStop(0, "rgba(0,0,0,1)");
+    gv.addColorStop(0.38, "rgba(0,0,0,0.85)");
+    gv.addColorStop(0.62, "rgba(0,0,0,0.28)");
+    gv.addColorStop(0.8, "rgba(0,0,0,0)");
+    gv.addColorStop(1, "rgba(0,0,0,0)");
+    rbctx.fillStyle = gv;
+    rbctx.fillRect(0, 0, W, H);
+    rbctx.restore();
+
+    // --- feather pass 2: elliptical left/right falloff (no vertical seams —
+    //     the ellipse is squashed so tall its own vertical falloff never
+    //     shows within the reflection's height) ---
+    rbctx.save();
+    rbctx.globalCompositeOperation = "destination-in";
+    rbctx.translate(px, py + rh * 0.5);
+    rbctx.scale(1, 14);
+    var gh = rbctx.createRadialGradient(0, 0, 0, 0, 0, rw);
+    gh.addColorStop(0, "rgba(0,0,0,1)");
+    gh.addColorStop(0.5, "rgba(0,0,0,1)");
+    gh.addColorStop(0.8, "rgba(0,0,0,0.5)");
+    gh.addColorStop(1, "rgba(0,0,0,0)");
+    rbctx.fillStyle = gh;
+    rbctx.fillRect(-100000, -100000, 200000, 200000);
+    rbctx.restore();
+
+    // composite the feathered buffer over the real water — it simply
+    // dissolves into the water gradient already painted beneath it.
+    ctx.drawImage(rbuf, 0, 0, W, H);
   }
 
   // ================= companions =================
@@ -900,8 +997,15 @@
         var fy = horizon + 30;
         frog(cx * 0.72 + W * 0.1, fy, 1.7, world.t, mono, K);
       } else if (c.who === "heron") {
-        var hx = clamp(cx, W * 0.6, W * 0.88);
-        heron(hx, horizon - 4, 1.6, world.t, mono, K);
+        // Stand clearly beside the turtle, never on its path: the wetland
+        // traversal (envWetland) tops out at x = W*0.72, so anchor the heron
+        // well past that with a firm gap, and ground her foot on the
+        // horizon line itself (not far below it) so the leg never reads as
+        // planted underground or skewered through the turtle's shell.
+        var hs = 1.95;
+        var hx = W * 0.87;
+        var footY = horizon + 4;
+        heron(hx, footY - 46 * hs, hs, world.t, mono, K);
       } else if (c.who === "beaver") {
         beaver(cx * 0.7 + W * 0.08, horizon + 26, 1.4, world.t, mono, K);
       } else if (c.who === "crow") {
