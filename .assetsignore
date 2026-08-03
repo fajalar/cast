@@ -11,3 +11,8 @@ wrangler.jsonc
 turtle/BIBLE.md
 turtle/CONTRACT.md
 turtle/NOTES_*.md
+turtle/readme.md
+# Build tooling + generated single-file outputs (repo-tracked, not served)
+turtle/build_artifact.cjs
+turtle/artifact.html
+turtle/dist/

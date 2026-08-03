@@ -1,0 +1,2319 @@
+<style>
+  :root{
+    --mire:#0B1210; --silt:#16221B; --reed:#3C523F; --reed-lit:#5E7A5A;
+    --cold:#4A6B7A; --slate:#8AA0A6; --pale:#E8E4D5;
+    --dim:rgba(232,228,213,.44); --faint:rgba(232,228,213,.15);
+    --amber:#C6853F; --gold:#E9B863; --warm:#FFE8B0; --blood:#B24A38;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--mire);color:var(--pale);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    overscroll-behavior:none;overflow:hidden;touch-action:none;user-select:none}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+  /* Text/overlay layer */
+  #ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;
+    justify-content:flex-end;align-items:center;padding:0 8vw calc(10vh + env(safe-area-inset-bottom))}
+  #line{max-width:36rem;text-align:center;font-size:clamp(1.25rem,4.4vw,1.9rem);
+    line-height:1.4;font-weight:400;letter-spacing:.01em;opacity:0;
+    transition:opacity 1.6s ease;text-shadow:0 2px 24px rgba(0,0,0,.55)}
+  #line.who-frog{color:#bcd6a6}#line.who-heron{color:#cdd7db}
+  #line.who-beaver{color:#d8c1a0}#line.who-crow{color:#b9c0c6}
+  #line.who-fen{color:var(--gold)}
+  #chapter{position:fixed;top:calc(6vh + env(safe-area-inset-top));left:0;right:0;
+    text-align:center;color:var(--faint);text-transform:uppercase;letter-spacing:.4em;
+    font-size:.72rem;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;opacity:0;
+    transition:opacity 1.4s ease}
+  /* Overlays: title / gate / end */
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;
+    align-items:center;text-align:center;padding:8vw;pointer-events:auto;
+    background:radial-gradient(130% 100% at 50% 52%,rgba(9,14,13,.62),rgba(9,14,13,.93))}
+  .screen.show{display:flex;animation:fade 1.4s ease both}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .screen h1{font-size:clamp(2rem,7vw,3.2rem);font-weight:500;margin:0 0 .4em;letter-spacing:.01em;
+    text-shadow:0 2px 30px rgba(0,0,0,.7)}
+  .screen p{color:var(--dim);font-size:clamp(1.05rem,3.4vw,1.3rem);max-width:24rem;margin:.2em 0 1.6em;
+    line-height:1.5;text-shadow:0 1px 20px rgba(0,0,0,.6)}
+  .btn{pointer-events:auto;cursor:pointer;background:rgba(233,184,99,.06);color:var(--gold);
+    border:1px solid rgba(233,184,99,.32);border-radius:2px;padding:.7em 1.6em;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.82rem;letter-spacing:.12em;
+    text-transform:uppercase;transition:background .3s,border-color .3s}
+  .btn:hover{background:rgba(233,184,99,.12);border-color:rgba(233,184,99,.5)}
+  .unlock{margin-top:2.2rem;display:flex;gap:.5rem;align-items:center;opacity:.7}
+  .unlock input{background:transparent;border:none;border-bottom:1px solid var(--faint);
+    color:var(--pale);font-family:ui-monospace,monospace;font-size:.8rem;padding:.3em .2em;
+    letter-spacing:.1em;width:9rem;text-align:center}
+  .unlock input:focus{outline:none;border-color:rgba(233,184,99,.5)}
+  .hint{color:var(--faint);font-size:.66rem;font-family:ui-monospace,monospace;letter-spacing:.14em;margin-top:.8em;text-transform:uppercase}
+  #sound{position:fixed;top:calc(5vh + env(safe-area-inset-top));right:5vw;pointer-events:auto;
+    cursor:pointer;color:var(--faint);font-family:ui-monospace,monospace;font-size:.66rem;
+    letter-spacing:.14em;background:none;border:none;text-transform:uppercase;z-index:5}
+  #sound:hover{color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){#line{transition-duration:.4s}}
+</style>
+<div id="stage"><canvas id="c"></canvas></div>
+  <div id="ui"><div id="line"></div></div>
+  <div id="chapter"></div>
+  <button id="sound">sound off</button>
+
+  <div class="screen" id="title">
+    <h1>The Warmth He Kept</h1>
+    <p>A turtle leaves his bog.<br>Tap, gently, to give him warmth, and to help him go on.</p>
+    <button class="btn" id="begin">Begin</button>
+    <div class="unlock">
+      <input id="pass" placeholder="passphrase" autocomplete="off" spellcheck="false" aria-label="unlock passphrase">
+    </div>
+    <div class="hint">a little each day</div>
+  </div>
+
+  <div class="screen" id="gate">
+    <h1>Rest now.</h1>
+    <p id="gatemsg">That is enough for today. Grief keeps the time it keeps. Come back tomorrow, and give him a little more.</p>
+    <div class="unlock">
+      <input id="pass2" placeholder="passphrase" autocomplete="off" spellcheck="false" aria-label="unlock passphrase">
+    </div>
+  </div>
+
+  <div class="screen" id="end">
+    <h1>For you, Fen.</h1>
+    <p id="endmsg">He kept the place open. He kept basking.</p>
+    <button class="btn" id="again">Again</button>
+  </div>
+<script>
+/* story.js — narrative data for "The Warmth He Kept"
+ * Pure data + pure helpers. No DOM, no canvas, no timers.
+ * Beats follow Dan Harmon's Story Circle; reveal is metered 0..5.
+ * The friend's name "Fen" must never appear before scene "find_pool".
+ */
+(function (TW) {
+  var scenes = [
+    // 1. YOU — comfort zone
+    {
+      id: "bog_dawn", beat: 1, revealLevel: 0, title: "the bog",
+      env: "bog", light: 0.06, traverse: 1.0, cast: [], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.16, text: "Cold morning. The sun hasn't decided yet.", who: "self" },
+        { at: 0.50, text: "There is more log than a turtle needs.", who: "self" },
+        { at: 0.84, text: "I take the warm end. Nobody argues.", who: "self" }
+      ]
+    },
+    // 2. NEED — desire
+    {
+      id: "restless", beat: 2, revealLevel: 1, title: "",
+      env: "bog", light: 0.10, traverse: 1.0, cast: [], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.20, text: "There used to be more of us here.", who: "self" },
+        { at: 0.52, text: "I don't count us anymore.", who: "self" },
+        { at: 0.84, text: "The cold spot won't leave the log. So I do.", who: "self" }
+      ]
+    },
+    // 3. GO — cross the threshold
+    {
+      id: "leave_bog", beat: 3, revealLevel: 1, title: "leaving",
+      env: "wetland", light: 0.16, traverse: 1.15, cast: [], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.28, text: "Over the lip of the bog. I've never had a reason to.", who: "self" },
+        { at: 0.62, text: "For a second: two shells on a log. Sun between them.", who: "self" },
+        { at: 0.88, text: "I don't look at that. I go.", who: "self" }
+      ]
+    },
+    // 4. SEARCH — road of trials (frog)
+    {
+      id: "reeds_frog", beat: 4, revealLevel: 2, title: "the reeds",
+      env: "wetland", light: 0.22, traverse: 1.1, cast: ["frog"], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.18, text: "“A traveler! Nobody comes through here. Where to?”", who: "frog" },
+        { at: 0.50, text: "Away, I don't say. I say, onward.", who: "self" },
+        { at: 0.82, text: "“I'll go with you to the water. You look like you could use the company.”", who: "frog" }
+      ]
+    },
+    // 4. SEARCH — the stream crossing
+    {
+      id: "stream", beat: 4, revealLevel: 2, title: "the crossing",
+      env: "stream", light: 0.24, traverse: 1.4, cast: [], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.16, text: "The current wants me sideways. Then down. Then under.", who: "self" },
+        { at: 0.48, text: "Cold water like this closed over someone once. I was why it closed.", who: "self" },
+        { at: 0.84, text: "Your warmth is the only thing crossing with me. He didn't have that.", who: "self" }
+      ]
+    },
+    // 4. SEARCH — the heron (mirror)
+    {
+      id: "heron", beat: 4, revealLevel: 2, title: "",
+      env: "wetland", light: 0.28, traverse: 1.0, cast: ["heron"], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.20, text: "The heron stands in the shallows. Not fishing. Just standing.", who: "self" },
+        { at: 0.52, text: "“You're carrying something,” she says. “It never gets lighter. You get stronger, or you go under.”", who: "heron" },
+        { at: 0.84, text: "There was one warm place left on the log that morning. One.", who: "self" }
+      ]
+    },
+    // 5. FIND — the still pool; full reveal, the name
+    {
+      id: "find_pool", beat: 5, revealLevel: 3, title: "still water",
+      env: "pool", light: 0.30, traverse: 1.2, cast: [], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.16, text: "The pool goes still. It shows me the face I couldn't outswim.", who: "self" },
+        { at: 0.44, text: "The cold came early that year. One patch of sun left on the whole log.", who: "self" },
+        { at: 0.68, text: "I bit down. I shoved him off the log. He went under and stayed.", who: "self" },
+        { at: 0.90, text: "His name was Fen. I took the sun. I lived.", who: "fen" }
+      ]
+    },
+    // 6. TAKE — the storm; lowest point
+    {
+      id: "storm", beat: 6, revealLevel: 3, title: "the storm",
+      env: "storm", light: 0.12, traverse: 1.6, cast: [], fx: { rain: 1, mono: 0.85 },
+      lines: [
+        { at: 0.16, text: "The world goes to cold and current. Fine. Let it have me.", who: "self" },
+        { at: 0.42, text: "I wanted the cold. I thought it was fair. Give me what I gave Fen.", who: "self" },
+        { at: 0.70, text: "But you keep warming me. You won't let me go under the way I let him.", who: "self" },
+        { at: 0.90, text: "So I don't go under. I hate that I'm glad.", who: "self" }
+      ]
+    },
+    // 7. RETURN — dawn after, turning back
+    {
+      id: "return", beat: 7, revealLevel: 4, title: "after",
+      env: "wetland", light: 0.42, traverse: 1.1, cast: ["heron"], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.22, text: "Dawn. The rain spent itself in the night. The heron is where I left her.", who: "self" },
+        { at: 0.56, text: "I can't give it back. That was never on offer.", who: "self" },
+        { at: 0.86, text: "But I can carry it. I can turn around and carry it home.", who: "self" }
+      ]
+    },
+    // 8. CHANGE — the log, full gold, forgiveness
+    {
+      id: "log_gold", beat: 8, revealLevel: 5, title: "the log",
+      env: "log", light: 0.78, traverse: 1.2, cast: ["fen"], fx: { rain: 0, mono: 0 },
+      lines: [
+        { at: 0.18, text: "Home. The old log. The sun decided to come.", who: "self" },
+        { at: 0.46, text: "I take the warm place. I haven't earned it. I take it and I live.", who: "self" },
+        { at: 0.72, text: "The other place I leave open. On purpose. In the sun.", who: "self" },
+        { at: 0.92, text: "For you, Fen. I'll keep basking. I'll keep your place.", who: "fen" }
+      ]
+    }
+  ];
+
+  function linesUpTo(sceneId, progress) {
+    var s = null;
+    for (var i = 0; i < scenes.length; i++) if (scenes[i].id === sceneId) { s = scenes[i]; break; }
+    if (!s) return [];
+    var out = [];
+    for (var j = 0; j < s.lines.length; j++) if (s.lines[j].at <= progress) out.push(s.lines[j]);
+    return out;
+  }
+
+  TW.STORY = {
+    meta: {
+      title: "The Warmth He Kept",
+      subtitle: "a slow walk back to warm",
+      unlockCode: "keepbasking"
+    },
+    scenes: scenes,
+    linesUpTo: linesUpTo
+  };
+})(window.TW = window.TW || {});
+
+</script>
+<script>
+/* render.js — all canvas drawing for "The Warmth He Kept"
+ * Minimalist vector, Florence-like. Pure function of the read-only `world`.
+ * Owns no game state; only drawing caches (precomputed jitter tables, gradients
+ * scratch objects reused across frames to avoid hot-path allocation).
+ */
+(function (TW) {
+  "use strict";
+
+  // ---------- palette (BIBLE tokens, exact) ----------
+  var COLD  = [74, 107, 122];   // guilt / grief water-blue
+  var GOLD  = [233, 184, 99];   // forgiveness sun
+  var MIRE  = [11, 18, 16];     // deepest bog
+  var SILT  = [22, 34, 27];     // murky mid-ground
+  var REED  = [60, 82, 63];     // sedge green
+  var REEDL = [94, 122, 90];    // reeds catching light
+  var SLATE = [138, 160, 166];  // cold pale sky
+  var PALE  = [232, 228, 213];  // bone / reed-light
+  var AMBER = [198, 133, 63];   // first warmth
+  var WARM  = [255, 232, 176];  // the touch-bloom
+  var BLOOD = [178, 74, 56];    // marginal scutes, sparingly
+
+  // ---------- tiny math ----------
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mix(c1, c2, t) { return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)]; }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function hash(n) { var x = Math.sin(n) * 43758.5453123; return x - Math.floor(x); }
+
+  // rgb() builds a string each call — unavoidable with canvas fillStyle, but
+  // we keep a 1-entry memo since consecutive calls in a loop are often unique
+  // anyway; the real allocation-avoidance is not rebuilding color *arrays*
+  // per frame (see cached palettes below).
+  function rgb(c, a) {
+    return "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + (a == null ? 1 : a) + ")";
+  }
+  function desat(c, m) {
+    if (m <= 0.001) return c;
+    var l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    return [lerp(c[0], l, m), lerp(c[1], l, m), lerp(c[2], l, m)];
+  }
+
+  var ctx, W = 0, H = 0, DPR = 1, cv;
+  // offscreen buffer used only for the pool mirror's soft feather mask (Fix #1):
+  // allocated once here / resized on resize(), never per-frame.
+  var rbuf, rbctx;
+
+  function init(canvas) {
+    cv = canvas; ctx = canvas.getContext("2d");
+    rbuf = document.createElement("canvas");
+    rbctx = rbuf.getContext("2d");
+  }
+  function resize(w, h, dpr) {
+    W = w; H = h; DPR = dpr;
+    if (rbctx) {
+      rbuf.width = Math.max(1, Math.round(w * dpr));
+      rbuf.height = Math.max(1, Math.round(h * dpr));
+      rbctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  function lightColor(v) { return rgb(mix(COLD, GOLD, clamp(v, 0, 1))); }
+
+  // ---------- precomputed jitter tables (built once, reused every frame) ----------
+  var RN = 72;
+  var RH = [];
+  (function () {
+    for (var i = 0; i < RN; i++) {
+      RH.push({
+        u: hash(i * 12.9898 + 1.7),   // x fraction along a band
+        v: hash(i * 3.271 + 5.2),     // height fraction
+        w: hash(i * 7.11 + 2.3),      // 0..1 "closeness" (depth) within band
+        p: hash(i * 5.03 + 9.7) * 6.283 // sway phase
+      });
+    }
+  })();
+  var RAIN_N = 160;
+  var RAINT = [];
+  (function () {
+    for (var i = 0; i < RAIN_N; i++) RAINT.push({ x: hash(i * 9.7 + 2.1), y: hash(i * 4.3 + 6.6), s: 0.6 + hash(i * 2.9 + 1.1) * 0.8 });
+  })();
+
+  // ================= backdrop =================
+
+  function skyGrad(light, mono, env) {
+    var top, hor;
+    if (env === "storm") {
+      top = desat(mix([18, 22, 26], [40, 40, 42], light), mono);
+      hor = desat(mix([46, 58, 62], [90, 84, 70], light), mono * 0.9);
+    } else if (env === "log") {
+      top = mix([30, 34, 46], [64, 46, 44], light);
+      hor = mix(COLD, [244, 200, 120], light);
+    } else {
+      top = desat(mix([22, 30, 38], [56, 46, 42], light), mono);
+      hor = desat(mix(COLD, GOLD, light), mono);
+    }
+    var g = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+    g.addColorStop(0, rgb(top));
+    g.addColorStop(0.7, rgb(mix(hor, top, 0.35)));
+    g.addColorStop(1, rgb(mix(hor, MIRE, 0.18)));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H * 0.62);
+  }
+
+  // low, soft cloud washes — kept only where the scene calls for weather
+  // (storm, log); the calmer scenes stay clear, generous, empty sky.
+  function clouds(light, mono, env, t, K) {
+    if (env !== "storm" && env !== "log") return;
+    var n = env === "storm" ? 4 : 2;
+    var baseCol = env === "storm" ? [26, 28, 32] : mix([255, 214, 160], GOLD, 0.4);
+    baseCol = desat(baseCol, mono);
+    for (var i = 0; i < n; i++) {
+      var r = RH[i];
+      var cx = W * (0.1 + r.u * 0.8) + (K ? Math.sin(t / 9000 + i) * 8 : 0);
+      var cy = H * (0.06 + r.v * 0.2);
+      var cw = W * (0.3 + r.w * 0.22);
+      var ch = cw * (env === "storm" ? 0.2 : 0.11);
+      var a = env === "storm" ? 0.20 + r.w * 0.12 : 0.09 + r.w * 0.06;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ch / cw);
+      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, cw);
+      g.addColorStop(0, rgb(baseCol, a));
+      g.addColorStop(0.45, rgb(baseCol, a * 0.4));
+      g.addColorStop(1, rgb(baseCol, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, cw, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function horizonHaze(horizon, light, mono, env) {
+    var col = env === "log" ? mix(GOLD, [255, 220, 170], 0.5) : mix(COLD, PALE, 0.25 + light * 0.3);
+    col = desat(col, mono * 0.7);
+    var g = ctx.createLinearGradient(0, horizon - H * 0.09, 0, horizon + H * 0.02);
+    g.addColorStop(0, rgb(col, 0));
+    g.addColorStop(1, rgb(col, env === "storm" ? 0.10 : 0.22));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, horizon - H * 0.09, W, H * 0.11);
+  }
+
+  function waterGrad(t, light, mono, horizon, env, K) {
+    var deep = desat(mix([14, 22, 26], mix(COLD, GOLD, light * 0.85), 0.45), mono);
+    var g = ctx.createLinearGradient(0, horizon, 0, H);
+    if (env === "pool") {
+      // mirror: closely echoes the sky, glassy, minimal darkening with depth
+      g.addColorStop(0, rgb(mix(deep, GOLD, light * 0.3), 1));
+      g.addColorStop(0.5, rgb(mix(deep, MIRE, 0.18)));
+      g.addColorStop(1, rgb(mix(MIRE, deep, 0.4)));
+    } else if (env === "log") {
+      g.addColorStop(0, rgb(mix(deep, [255, 210, 140], 0.55)));
+      g.addColorStop(0.45, rgb(mix(deep, GOLD, 0.22)));
+      g.addColorStop(1, rgb(MIRE));
+    } else {
+      g.addColorStop(0, rgb(mix(deep, GOLD, light * 0.22)));
+      g.addColorStop(1, rgb(MIRE));
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, horizon, W, H - horizon);
+
+    if (env === "storm") { turbulence(t, mono, horizon, K); return; }
+    if (env === "pool") { mirrorCalm(t, mono, light, horizon, K); return; }
+    if (env === "stream") { streamCurrent(t, mono, light, horizon, K); return; }
+
+    var shimmer = desat(mix([120, 150, 150], GOLD, light), mono);
+    var lines = 6;
+    ctx.save();
+    for (var i = 0; i < lines; i++) {
+      var y = horizon + (H - horizon) * (0.06 + i * 0.14);
+      var a = (0.05 + 0.05 * Math.sin(t / 900 + i)) * (env === "log" ? 1.4 : 1);
+      ctx.strokeStyle = rgb(shimmer, clamp(a, 0, 0.22));
+      ctx.lineWidth = Math.max(1, DPR);
+      ctx.beginPath();
+      var drift = t / 700;
+      for (var x = 0; x <= W; x += 14) {
+        var yy = y + (K ? Math.sin(x / 60 + drift + i) * (2 + i * 0.5) : 0);
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // pool: dead-still water, at most one faint break-line — the calm centerpiece
+  function mirrorCalm(t, mono, light, horizon, K) {
+    var col = desat(mix(SLATE, GOLD, light), mono);
+    ctx.strokeStyle = rgb(col, 0.06);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    var y = horizon + (H - horizon) * 0.5;
+    for (var x = 0; x <= W; x += 20) {
+      var yy = y + (K ? Math.sin(x / 220 + t / 3400) * 1.2 : 0);
+      if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+
+  // stream: a real crossing — a shaded current-channel band plus dashed
+  // current lines that push continuously in one horizontal direction (using
+  // world.t for motion), nearer rows faster/longer than far ones so it reads
+  // as flowing water, not the still glass of the pool or the flat bog water.
+  // reduceMotion calms the push to a slow drift rather than stopping it dead.
+  function streamCurrent(t, mono, light, horizon, K) {
+    var col = desat(mix([168, 194, 194], GOLD, light * 0.3), mono);
+    // the current-channel: a visibly deeper, faster-looking mid-band
+    var chan = ctx.createLinearGradient(0, horizon, 0, H);
+    chan.addColorStop(0, rgb(mix(COLD, MIRE, 0.32), 0.14));
+    chan.addColorStop(0.4, rgb(mix(SLATE, COLD, 0.55), 0.16));
+    chan.addColorStop(0.72, rgb(mix(COLD, MIRE, 0.18), 0.17));
+    chan.addColorStop(1, rgb(mix(COLD, MIRE, 0.36), 0.09));
+    ctx.fillStyle = chan;
+    ctx.fillRect(0, horizon, W, H - horizon);
+
+    var rows = 8;
+    var speed = K ? 1 : 0.15;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (var i = 0; i < rows; i++) {
+      var f = i / (rows - 1); // 0 near horizon .. 1 near viewer
+      var y = horizon + (H - horizon) * (0.08 + f * 0.86);
+      var len = lerp(22, 60, f);
+      var gap = len * (1.3 + (i % 2) * 0.3);
+      var period = len + gap;
+      var vspeed = lerp(55, 170, f) * speed; // nearer water pushes faster
+      var phase = (t / 1000) * vspeed;
+      var startX = ((i * 43 + phase) % period) - period;
+      var baseA = 0.14 + f * 0.22;
+      ctx.lineWidth = lerp(1.1, 2.6, f);
+      for (var x = startX; x < W + period; x += period) {
+        var yy = y + (K ? Math.sin(x / 150 + t / 1500 + i) * 1.6 : 0);
+        // dim tail -> bright leading edge: a short motion-trail that reads
+        // unmistakably as a push in one horizontal direction, even in a
+        // single still frame.
+        ctx.strokeStyle = rgb(col, baseA * 0.35);
+        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + len * 0.55, yy + 0.9); ctx.stroke();
+        ctx.strokeStyle = rgb(col, baseA);
+        ctx.beginPath(); ctx.moveTo(x + len * 0.5, yy + 0.8); ctx.lineTo(x + len, yy + 1.6); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // storm: choppy, jagged, restless — not smooth sine, real turbulence
+  function turbulence(t, mono, horizon, K) {
+    var col = desat(mix([70, 82, 90], SLATE, 0.4), mono);
+    ctx.save();
+    for (var i = 0; i < 10; i++) {
+      var y = horizon + (H - horizon) * (0.05 + i * 0.09);
+      ctx.strokeStyle = rgb(col, 0.10 + (i % 3) * 0.03);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      var seedT = K ? t / 220 : 0;
+      for (var x = 0; x <= W; x += 9) {
+        var jag = Math.sin(x * 0.14 + i * 2.1 + seedT) * 3 + Math.sin(x * 0.4 + i + seedT * 1.7) * 1.6;
+        var yy = y + jag;
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // sun disc + glow. Only meaningfully visible once light climbs.
+  function sunGlow(light, mono, horizon, env) {
+    if (light < 0.18 && env !== "log") return;
+    var sx = env === "log" ? W * 0.62 : W * 0.74;
+    var sy = horizon - H * (env === "log" ? 0.05 : 0.02);
+    var r = (env === "log" ? 70 : 34) + light * (env === "log" ? 210 : 120);
+    var core = env === "log" ? [255, 224, 168] : GOLD;
+    var g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, rgb(desat(core, mono * 0.4), 0.55 * light + (env === "log" ? 0.25 : 0)));
+    g.addColorStop(0.4, rgb(desat(GOLD, mono * 0.5), 0.22 * light));
+    g.addColorStop(1, rgb(GOLD, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+    if (env === "log") {
+      // the disc itself, low and warm
+      ctx.fillStyle = rgb(mix([255, 236, 200], GOLD, 0.3), 0.85);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.24, r * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+      sunGlitterPath(sx, horizon, mono);
+    }
+  }
+
+  // the warm glitter road on the water beneath a low gold sun
+  function sunGlitterPath(sx, horizon, mono) {
+    ctx.save();
+    var top = W * 0.10, bot = W * 0.62;
+    for (var i = 0; i < 26; i++) {
+      var r = RH[(i + 20) % RN];
+      var f = r.v; // 0 near horizon .. 1 near viewer
+      var y = horizon + (H - horizon) * f;
+      var spread = lerp(top, bot, f) * 0.5;
+      var x = sx + (r.u - 0.5) * 2 * spread;
+      var len = lerp(6, 30, f) * (0.5 + r.w);
+      var a = (0.10 + r.w * 0.22) * (1 - f * 0.3);
+      ctx.strokeStyle = rgb(desat([255, 224, 160], mono * 0.4), a);
+      ctx.lineWidth = lerp(1, 2.6, f);
+      ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.lineTo(x + len / 2, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ================= reeds (parallax, grounded) =================
+  // Draws a band of reeds rooted exactly on `baseY` (no floating). `depth`
+  // per-blade (RH[i].w) drives color/width/alpha so far ones recede.
+  function reedBand(i0, i1, x0, x1, baseY, hMin, hMax, colFar, colNear, lw0, lw1, a0, a1, swayAmp, t, K, gap, bend) {
+    for (var i = i0; i < i1; i++) {
+      var r = RH[i % RN];
+      var x = x0 + r.u * (x1 - x0);
+      if (gap) {
+        var d = Math.abs(x - gap.cx) / (gap.w * 0.5);
+        if (d < 0.6) continue;
+        if (d < 1 && r.w < 0.5) continue;
+      }
+      var depth = r.w;
+      var h = hMin + r.v * (hMax - hMin);
+      var col = mix(colFar, colNear, depth);
+      var lw = lerp(lw0, lw1, depth);
+      var a = lerp(a0, a1, depth);
+      var sway = K ? Math.sin(t / 1300 + r.p) * swayAmp * (0.55 + 0.45 * depth) : swayAmp * 0.12 * (r.p > Math.PI ? 1 : -1);
+      var lean = bend || 0;
+      var by = baseY - (1 - depth) * 1.5; // far blades sit a hair higher = embedded in haze
+      ctx.strokeStyle = rgb(col, a);
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x, by);
+      ctx.quadraticCurveTo(x + (sway + lean) * 0.55, by - h * 0.55, x + sway + lean * 1.6, by - h);
+      ctx.stroke();
+      // tiny root shadow so the blade reads as planted, not pasted
+      if (depth > 0.5) {
+        ctx.fillStyle = rgb(mix(col, MIRE, 0.6), a * 0.5);
+        ctx.beginPath(); ctx.ellipse(x, by + 1, lw * 1.4, lw * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  // ================= grounded set pieces =================
+
+  // The old log — a half-submerged cylinder (flush waterline, domed top),
+  // not a flat lens. Returns a function to place things on its surface.
+  function drawLog(x0, x1, waterY, light, mono, K, t) {
+    var len = x1 - x0;
+    var domeH = Math.max(14, len * 0.09);
+    var top = mix([58, 46, 36], [96, 70, 44], light);
+    var top2 = mix([40, 32, 26], [70, 50, 32], light);
+    top = desat(top, mono); top2 = desat(top2, mono);
+
+    // soft contact shadow on the water first (grounding)
+    var shg = ctx.createRadialGradient((x0 + x1) / 2, waterY + 3, 2, (x0 + x1) / 2, waterY + 3, len * 0.6);
+    shg.addColorStop(0, rgb(MIRE, 0.45));
+    shg.addColorStop(1, rgb(MIRE, 0));
+    ctx.fillStyle = shg;
+    ctx.beginPath(); ctx.ellipse((x0 + x1) / 2, waterY + 4, len * 0.56, domeH * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x0, waterY);
+    ctx.quadraticCurveTo(x0 + len * 0.10, waterY - domeH * 0.92, x0 + len * 0.5, waterY - domeH);
+    ctx.quadraticCurveTo(x0 + len * 0.90, waterY - domeH * 0.92, x1, waterY);
+    ctx.lineTo(x1 - len * 0.025, waterY + 2);
+    ctx.lineTo(x0 + len * 0.025, waterY + 2);
+    ctx.closePath();
+    var lg = ctx.createLinearGradient(0, waterY - domeH, 0, waterY + 2);
+    lg.addColorStop(0, rgb(top));
+    lg.addColorStop(1, rgb(mix(top2, MIRE, 0.35)));
+    ctx.fillStyle = lg;
+    ctx.fill();
+
+    // bark texture — a few strokes parallel to the dome
+    ctx.strokeStyle = rgb(mix(top2, MIRE, 0.2), 0.5);
+    ctx.lineWidth = 1.4;
+    for (var b = 0; b < 4; b++) {
+      var f0 = 0.14 + b * 0.045;
+      ctx.beginPath();
+      ctx.moveTo(x0 + len * (0.12 + b * 0.02), waterY - domeH * (0.35 + f0));
+      ctx.quadraticCurveTo(x0 + len * 0.5, waterY - domeH * (0.92 + f0 * 0.3), x1 - len * (0.12 + b * 0.02), waterY - domeH * (0.35 + f0));
+      ctx.stroke();
+    }
+    // rounded end caps
+    ctx.fillStyle = rgb(mix(top2, MIRE, 0.3), 0.8);
+    ctx.beginPath(); ctx.ellipse(x0 + len * 0.02, waterY, 5, domeH * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x1 - len * 0.02, waterY, 5, domeH * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    // top highlight ridge, brighter with warmth
+    ctx.strokeStyle = rgb(mix(GOLD, PALE, 0.3), 0.12 + light * 0.28);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + len * 0.16, waterY - domeH * 0.7);
+    ctx.quadraticCurveTo(x0 + len * 0.5, waterY - domeH * 1.02, x1 - len * 0.16, waterY - domeH * 0.7);
+    ctx.stroke();
+
+    // gentle rings where the log meets the water
+    if (K) {
+      ctx.strokeStyle = rgb(mix(COLD, GOLD, light), 0.10);
+      ctx.lineWidth = 1;
+      var ripple = (t / 2600) % 1;
+      ctx.beginPath(); ctx.ellipse(x0 + 4, waterY + 2, 8 + ripple * 10, 2 + ripple * 2, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x1 - 4, waterY + 2, 8 + ripple * 10, 2 + ripple * 2, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    return function surfaceY(f) { // f: 0..1 fraction along the log
+      return waterY - domeH * Math.sin(clamp(f, 0.04, 0.96) * Math.PI);
+    };
+  }
+
+  // a mud/reed bank path the turtle walks — implies ground as a soft trodden
+  // trail (stacked soft blobs, no hard converging edges — never a light beam).
+  function drawPath(horizon, progress, mono, light) {
+    var mud = desat(mix([16, 14, 11], [28, 22, 15], light * 0.4), mono);
+    var cx = W * (0.28 + 0.44 * progress);
+    ctx.save();
+    var n = 15;
+    for (var i = 0; i < n; i++) {
+      var f = i / (n - 1);
+      var y = horizon - 2 + f * (H - horizon + 30);
+      var rx = lerp(3, W * 0.22, Math.pow(f, 0.9));
+      var ry = rx * 0.22 + 5;
+      var a = 0.15 * (0.35 + 0.65 * f);
+      var g = ctx.createRadialGradient(cx, y, 0, cx, y, rx);
+      g.addColorStop(0, rgb(mud, a));
+      g.addColorStop(1, rgb(mud, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return cx;
+  }
+
+  // half-submerged crossing stones for the stream
+  function drawStones(xs, waterY, mono, light) {
+    var top = desat(mix([70, 72, 68], [110, 96, 74], light * 0.5), mono);
+    for (var i = 0; i < xs.length; i++) {
+      var x = xs[i];
+      var r = 12 + (i % 2) * 3;
+      ctx.fillStyle = rgb(MIRE, 0.35);
+      ctx.beginPath(); ctx.ellipse(x, waterY + 3, r * 1.3, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgb(top);
+      ctx.beginPath(); ctx.ellipse(x, waterY - r * 0.28, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = rgb(mix(GOLD, PALE, 0.4), 0.10 + light * 0.2);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x, waterY - r * 0.28, r * 0.7, Math.PI, Math.PI * 1.75); ctx.stroke();
+    }
+  }
+
+  // ================= the painted turtle =================
+  // Local frame: +x is forward (the direction of travel / gaze). Draw order
+  // matters for a readable silhouette: shell first, then legs overlapping
+  // its rim (so they are visible, not painted over), then head last.
+  function turtleCore(sc, mono, light, gait, breathe, blink, legLift) {
+    var shellTop = desat(mix([34, 40, 33], [52, 44, 32], light), mono);
+    var shellDeep = desat(mix([15, 19, 16], [26, 22, 17], light), mono);
+    var scuteLine = desat(mix([58, 68, 55], mix(GOLD, [96, 100, 78], 0.5), light), mono);
+    var skin = desat(mix([70, 82, 60], [158, 138, 76], light * 0.55), mono);
+    var skinDeep = desat(mix([46, 56, 40], [104, 88, 50], light * 0.5), mono);
+    var stripe = desat(mix([158, 156, 92], [230, 204, 100], light * 0.6 + 0.3), mono);
+
+    ctx.save();
+    ctx.scale(1, breathe);
+
+    // --- domed carapace, flush at the base (not a lens) ---
+    ctx.beginPath();
+    ctx.moveTo(-35, 17);
+    ctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
+    ctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
+    ctx.quadraticCurveTo(2, 24, -35, 17);
+    ctx.closePath();
+    var domeG = ctx.createLinearGradient(-10, -24, 6, 18);
+    domeG.addColorStop(0, rgb(shellTop));
+    domeG.addColorStop(1, rgb(shellDeep));
+    ctx.fillStyle = domeG;
+    ctx.fill();
+
+    // vertebral + pleural scute seams — hand-felt, asymmetric, not a grid
+    ctx.strokeStyle = rgb(scuteLine, 0.55);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(2, -23); ctx.quadraticCurveTo(6, -3, 1, 17);
+    ctx.stroke();
+    var seams = [
+      [-13, -20, -22, -6, -27, 11],
+      [-2, -21, 6, -8, 4, 12],
+      [12, -19, 20, -4, 22, 13],
+      [26, -12, 33, 1, 30, 14]
+    ];
+    for (var s = 0; s < seams.length; s++) {
+      var q = seams[s];
+      ctx.beginPath();
+      ctx.moveTo(q[0] * 0.3, -20);
+      ctx.bezierCurveTo(q[0], q[1], q[2], q[3], q[4], q[5]);
+      ctx.stroke();
+    }
+    // rim seam — where the marginal band begins
+    ctx.strokeStyle = rgb(shellDeep, 0.65); ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-34, 12); ctx.quadraticCurveTo(1, 20, 35, 11);
+    ctx.stroke();
+    // marginal scutes — red-orange, sparingly, riding the rear rim only
+    ctx.fillStyle = rgb(desat(BLOOD, mono), 0.62);
+    for (var m = 0; m <= 4; m++) {
+      var mx = 4 + m * 7.4;
+      var my = 13 + Math.sin(m * 0.9) * 1.4 + m * 0.6;
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 3.4, 2, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // far-side (hinted) legs — a sliver of depth behind the near legs
+    ctx.fillStyle = rgb(mix(skinDeep, MIRE, 0.3));
+    ctx.beginPath(); ctx.ellipse(19, 6 - legLift.back * 0.3, 5, 6, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-18, 6 - legLift.front * 0.3, 5.5, 6.4, 0.1, 0, Math.PI * 2); ctx.fill();
+
+    // tail, tucked at the rear rim
+    ctx.fillStyle = rgb(skinDeep);
+    ctx.beginPath(); ctx.moveTo(31, 10); ctx.quadraticCurveTo(38, 13, 34, 18); ctx.quadraticCurveTo(29, 15, 31, 10); ctx.fill();
+
+    // near back leg — stubby, planted low, toes visible at the rim (grounded)
+    ctx.save(); ctx.translate(22, 8 - legLift.back); ctx.rotate(-0.28 + legLift.back * 0.03);
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath(); ctx.ellipse(0, 0, 7.2, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(4, 3.4); ctx.lineTo(6.4, 6.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.5, 4.6); ctx.lineTo(1, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, 4.4); ctx.lineTo(-4.4, 7.6); ctx.stroke();
+    ctx.restore();
+
+    // near front leg — reaches slightly forward, low and grounded
+    ctx.save(); ctx.translate(-22, 8 - legLift.front); ctx.rotate(0.30 - legLift.front * 0.03);
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath(); ctx.ellipse(0, 0, 7.6, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-4, 3.4); ctx.lineTo(-6.6, 6.8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.4, 4.8); ctx.lineTo(-0.6, 8.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.2, 4.2); ctx.lineTo(5, 7.4); ctx.stroke();
+    ctx.restore();
+
+    // --- head & neck, forward = +x ---
+    ctx.fillStyle = rgb(skin);
+    ctx.beginPath();
+    ctx.ellipse(-32, 0, 8, 6.5, 0.08, 0, Math.PI * 2); ctx.fill(); // neck stub
+    var headDip = sc.headDip;
+    ctx.save(); ctx.translate(-45, -1 + headDip);
+    ctx.rotate(0.06 + headDip * 0.012);
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 8.2, 0, 0, Math.PI * 2); ctx.fill();
+    // yellow stripes on head/neck
+    ctx.strokeStyle = rgb(stripe, 0.92); ctx.lineWidth = 1.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(7, -4.4); ctx.quadraticCurveTo(-4, -5.6, -10, -2.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, 1); ctx.quadraticCurveTo(-3, 1.6, -10, 2.8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(7, 5.6); ctx.quadraticCurveTo(-2, 7, -8, 6.4); ctx.stroke();
+    // eye + blink
+    if (blink) { ctx.strokeStyle = rgb(skinDeep); ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-8, -1.5); ctx.lineTo(-2.5, -1.5); ctx.stroke(); }
+    else {
+      ctx.fillStyle = rgb([14, 15, 12]);
+      ctx.beginPath(); ctx.arc(-5.5, -1.5, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgb(PALE, 0.5);
+      ctx.beginPath(); ctx.arc(-5, -2, 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore(); // breathe scale
+  }
+
+  var TURTLE_SCALE = 1.85; // visual size boost — he is the emotional anchor, must read clearly
+  var TURTLE_FOOT = 17;    // local-unit distance from body origin down to the ground contact
+
+  function turtle(px, py, scaleIn, facing, light, warmth, mono, gait, t, K, reduceMotion) {
+    var scale = scaleIn * TURTLE_SCALE;
+    ctx.save();
+    ctx.translate(px, py - TURTLE_FOOT * scale);
+
+    // contact shadow, grounds him on whatever surface he's on
+    ctx.fillStyle = rgb(MIRE, 0.32);
+    ctx.beginPath(); ctx.ellipse(0, TURTLE_FOOT * scale + 2, 33 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
+
+    // warmth bloom — soft, layered, never garish
+    if (warmth > 0.008) {
+      var r = (100 + warmth * 120) * scale;
+      var g = ctx.createRadialGradient(0, -4 * scale, 0, 0, -4 * scale, r);
+      g.addColorStop(0, rgb(WARM, 0.15 * warmth));
+      g.addColorStop(0.45, rgb(mix(WARM, GOLD, 0.4), 0.075 * warmth));
+      g.addColorStop(1, rgb(WARM, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, -4 * scale, r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.scale(facing < 0 ? -scale : scale, scale);
+
+    var gaitOn = clamp(Math.abs(Math.sin(gait * 0.5)) + Math.abs(gait % 6.283 > 0.001 ? 1 : 0) * 0, 0, 1);
+    var moving = (gait % 6.2832) !== 0;
+    var frontSwing = Math.sin(gait);
+    var backSwing = Math.sin(gait + Math.PI);
+    var legLift = { front: Math.max(0, frontSwing) * 2.4, back: Math.max(0, backSwing) * 2.4 };
+    var bob = (Math.abs(frontSwing) + Math.abs(backSwing)) * 0.9;
+
+    var breathe = reduceMotion ? 1 : 1 + Math.sin(t / 2600) * 0.012;
+    var headDip = reduceMotion ? 0 : Math.sin(t / 5200) * 1.1 - 0.3;
+    var blinkPhase = t % 4300;
+    var blink = K && blinkPhase > 4120 && blinkPhase < 4230;
+
+    ctx.translate(0, -bob);
+    turtleCore({ headDip: headDip }, mono, light, gait, breathe, blink, legLift);
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // The pool reflection — a true mirror about the water-surface line `py`
+  // (the same ground line the real turtle stands on). Drawn into an offscreen
+  // buffer, then masked with soft alpha falloffs — vertical (fades fully to
+  // transparent well above any bottom edge) and elliptical horizontal (fades
+  // left/right) — so the mirror dissolves into the ACTUAL water gradient
+  // already painted beneath it: no rectangle, no seams, no dark panel, and
+  // the ripple breakup is soft wavy strokes rather than hard full-width bars.
+  function turtleReflection(px, py, scaleIn, facing, light, mono, t, K) {
+    if (!rbctx) return;
+    var scale = scaleIn * TURTLE_SCALE;
+    var rw = 150 * scale, rh = 150 * scale;
+
+    rbctx.clearRect(0, 0, W, H);
+
+    // --- the mirrored turtle, drawn into the buffer at full local alpha ---
+    rbctx.save();
+    rbctx.translate(0, 2 * py);
+    rbctx.scale(1, -1);
+    rbctx.translate(px, py - TURTLE_FOOT * scale);
+    rbctx.scale(facing < 0 ? -scale : scale, scale);
+    rbctx.globalAlpha = 0.34;
+    var shellTop = desat(mix([34, 40, 33], [52, 44, 32], light), mono);
+    var skin = desat(mix([70, 82, 60], [158, 138, 76], light * 0.55), mono);
+    rbctx.fillStyle = rgb(shellTop);
+    rbctx.beginPath();
+    rbctx.moveTo(-35, 17);
+    rbctx.bezierCurveTo(-41, -7, -28, -23, 1, -24);
+    rbctx.bezierCurveTo(31, -23, 42, -8, 36, 16);
+    rbctx.quadraticCurveTo(2, 24, -35, 17);
+    rbctx.closePath(); rbctx.fill();
+    rbctx.fillStyle = rgb(skin);
+    rbctx.beginPath(); rbctx.ellipse(-45, -1, 12, 8, 0, 0, Math.PI * 2); rbctx.fill();
+    rbctx.beginPath(); rbctx.ellipse(23, 8, 7, 6, -0.2, 0, Math.PI * 2); rbctx.fill();
+    rbctx.beginPath(); rbctx.ellipse(-23, 8, 7.5, 6.2, 0.2, 0, Math.PI * 2); rbctx.fill();
+    rbctx.restore();
+
+    // --- soft ripple breakup: low-alpha wavy strokes, never a hard band ---
+    rbctx.save();
+    for (var i = 0; i < 5; i++) {
+      var yy = py + 8 + i * (rh / 5.4);
+      var wob = K ? Math.sin(t / 700 + i * 1.7) * 4 * scale : 0;
+      rbctx.strokeStyle = rgb(mix(shellTop, SLATE, 0.4), 0.045 + i * 0.01);
+      rbctx.lineWidth = 1.6 + i * 0.5;
+      rbctx.beginPath();
+      for (var x = -rw; x <= rw; x += 10) {
+        var yw = yy + Math.sin((x + wob) / 44 + i * 1.15 + (K ? t / 950 : 0)) * (2 + i * 0.45);
+        if (x === -rw) rbctx.moveTo(px + x, yw); else rbctx.lineTo(px + x, yw);
+      }
+      rbctx.stroke();
+    }
+    rbctx.restore();
+
+    // --- feather pass 1: fade fully transparent well before the bottom ---
+    rbctx.save();
+    rbctx.globalCompositeOperation = "destination-in";
+    var gv = rbctx.createLinearGradient(0, py, 0, py + rh);
+    gv.addColorStop(0, "rgba(0,0,0,1)");
+    gv.addColorStop(0.38, "rgba(0,0,0,0.85)");
+    gv.addColorStop(0.62, "rgba(0,0,0,0.28)");
+    gv.addColorStop(0.8, "rgba(0,0,0,0)");
+    gv.addColorStop(1, "rgba(0,0,0,0)");
+    rbctx.fillStyle = gv;
+    rbctx.fillRect(0, 0, W, H);
+    rbctx.restore();
+
+    // --- feather pass 2: elliptical left/right falloff (no vertical seams —
+    //     the ellipse is squashed so tall its own vertical falloff never
+    //     shows within the reflection's height) ---
+    rbctx.save();
+    rbctx.globalCompositeOperation = "destination-in";
+    rbctx.translate(px, py + rh * 0.5);
+    rbctx.scale(1, 14);
+    var gh = rbctx.createRadialGradient(0, 0, 0, 0, 0, rw);
+    gh.addColorStop(0, "rgba(0,0,0,1)");
+    gh.addColorStop(0.5, "rgba(0,0,0,1)");
+    gh.addColorStop(0.8, "rgba(0,0,0,0.5)");
+    gh.addColorStop(1, "rgba(0,0,0,0)");
+    rbctx.fillStyle = gh;
+    rbctx.fillRect(-100000, -100000, 200000, 200000);
+    rbctx.restore();
+
+    // composite the feathered buffer over the real water — it simply
+    // dissolves into the water gradient already painted beneath it.
+    ctx.drawImage(rbuf, 0, 0, W, H);
+  }
+
+  // ================= companions =================
+
+  function frog(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.28);
+    ctx.beginPath(); ctx.ellipse(0, 12 * s, 20 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    var hop = K ? Math.max(0, Math.sin(t / 900)) * 3 : 0;
+    ctx.translate(0, -hop);
+    ctx.scale(s, s);
+    var c = desat([118, 150, 88], mono);
+    var cD = desat([84, 112, 62], mono);
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(0, 1, 15, 10, 0, 0, Math.PI * 2); ctx.fill();
+    // back haunches (tucked, springy)
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.ellipse(9, 5, 8, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-9, 5, 8, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // throat pulse — liveliness
+    var pulse = K ? (0.5 + 0.5 * Math.sin(t / 260)) : 0.4;
+    ctx.fillStyle = rgb(mix(c, [220, 230, 180], 0.3), 0.7);
+    ctx.beginPath(); ctx.ellipse(0, 6, 4 + pulse * 1.6, 3 + pulse * 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    // eyes on top, big and alert
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.arc(-7, -8, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -8, 5, 0, Math.PI * 2); ctx.fill();
+    var blink = K && (t % 3600) > 3450;
+    ctx.fillStyle = rgb([16, 16, 12]);
+    if (!blink) {
+      ctx.beginPath(); ctx.arc(-7, -8, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(7, -8, 2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.strokeStyle = rgb(c); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-10, -8); ctx.lineTo(-4, -8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4, -8); ctx.lineTo(10, -8); ctx.stroke();
+    }
+    // front legs, small & propped
+    ctx.strokeStyle = rgb(c); ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(11, 4); ctx.lineTo(17, 10); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-11, 4); ctx.lineTo(-17, 10); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function heron(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.25);
+    ctx.beginPath(); ctx.ellipse(0, 47 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(s, s);
+    var c = desat([176, 188, 190], mono);
+    var cD = desat([120, 132, 136], mono);
+    // classic one-legged still stance
+    ctx.strokeStyle = rgb(cD); ctx.lineWidth = 2.6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(-2, 46); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3, -2); ctx.lineTo(6, 20); ctx.lineTo(2, 24); ctx.stroke();
+    // body, close-held wings
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(0, -10, 11, 19, -0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(cD, 0.5); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-6, -22); ctx.quadraticCurveTo(-10, -6, -4, 6); ctx.stroke();
+    // long S neck, drawn taut and still
+    ctx.strokeStyle = rgb(c); ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(1, -24);
+    ctx.bezierCurveTo(-7, -38, 8, -46, 3, -60);
+    ctx.stroke();
+    // head + dagger beak
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(3, -62, 5.5, 4.6, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgb(mix([210, 190, 120], AMBER, 0.3)); ctx.lineWidth = 2.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(7, -62); ctx.lineTo(23, -60); ctx.stroke();
+    // one slow blink — the only motion she allows herself
+    var blink = K && (t % 6000) > 5820;
+    if (blink) { ctx.strokeStyle = rgb(cD); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(0, -63); ctx.lineTo(6, -62.5); ctx.stroke(); }
+    else { ctx.fillStyle = rgb([14, 15, 14]); ctx.beginPath(); ctx.arc(1, -63, 1.1, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function beaver(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.28);
+    ctx.beginPath(); ctx.ellipse(4, 15 * s, 24 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(s, s);
+    var c = desat([90, 68, 46], mono), cD = desat([64, 46, 30], mono);
+    var breathe = K ? 1 + Math.sin(t / 2400) * 0.02 : 1;
+    ctx.save(); ctx.scale(1, breathe);
+    // flat paddle tail
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.ellipse(22, 10, 13, 7, 0.15, 0, Math.PI * 2); ctx.fill();
+    // body, low and stout
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(-2, 4, 22, 14, 0, 0, Math.PI * 2); ctx.fill();
+    // head
+    ctx.beginPath(); ctx.ellipse(-24, -1, 10, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+    // small round ear
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.arc(-27, -8, 2.6, 0, Math.PI * 2); ctx.fill();
+    // eye
+    ctx.fillStyle = rgb([14, 14, 12]);
+    ctx.beginPath(); ctx.arc(-28, -2, 1.4, 0, Math.PI * 2); ctx.fill();
+    // front feet, tucked
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.ellipse(-8, 13, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function crow(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.26);
+    ctx.beginPath(); ctx.ellipse(0, 15 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(s, s);
+    var c = desat([22, 22, 24], mono);
+    var hop = K ? Math.sin(t / 1300) * 1.2 : 0;
+    ctx.translate(0, hop);
+    // legs
+    ctx.strokeStyle = rgb(c); ctx.lineWidth = 1.6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(-2, 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3, 6); ctx.lineTo(3, 16); ctx.stroke();
+    // body, close feathers
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(0, -2, 10, 12, 0.1, 0, Math.PI * 2); ctx.fill();
+    // head + beak
+    ctx.beginPath(); ctx.ellipse(-8, -14, 6.5, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-13, -14); ctx.lineTo(-21, -12); ctx.lineTo(-13, -10.5); ctx.closePath(); ctx.fill();
+    // a single pale eye glint
+    ctx.fillStyle = rgb(PALE, 0.6);
+    ctx.beginPath(); ctx.arc(-9, -15.5, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // Fen — only as memory / the open place. A faint warm outline, never solid.
+  function fenGhost(x, y, s, light, mono, t, K) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    var pulse = K ? 0.5 + 0.5 * Math.sin(t / 2200) : 0.6;
+    var a = (0.20 + light * 0.16) * (0.75 + pulse * 0.25);
+    ctx.strokeStyle = rgb(mix(GOLD, WARM, 0.4), a);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-36, 20);
+    ctx.bezierCurveTo(-42, -6, -30, -22, 0, -23);
+    ctx.bezierCurveTo(30, -22, 42, -6, 36, 20);
+    ctx.quadraticCurveTo(0, 27, -36, 20);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-44, 1, 10, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    // a soft warm haze inside — presence, not a body
+    var g = ctx.createRadialGradient(0, -4, 0, 0, -4, 46);
+    g.addColorStop(0, rgb(WARM, 0.05 * (light + 0.3)));
+    g.addColorStop(1, rgb(WARM, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -4, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ================= weather / feedback =================
+
+  function rain(t, amt, K, mono) {
+    if (amt <= 0.01) return;
+    var wind = -3.4;
+    ctx.strokeStyle = rgb(desat([190, 205, 212], mono * 0.3), 0.30 * amt);
+    ctx.lineWidth = 1.3;
+    var n = ((amt * RAIN_N) | 0);
+    var speed = K ? 1 : 0.15;
+    for (var i = 0; i < n; i++) {
+      var r = RAINT[i];
+      var x = r.x * W + ((t * 0.5 * speed * r.s) % (W + 60)) * 0 ; // horizontal drift handled via wind below
+      var y = (r.y * H + t * 0.7 * speed * r.s) % (H + 40) - 20;
+      var xx = r.x * W + wind * (y / H) * 30;
+      ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx + wind, y + 15); ctx.stroke();
+    }
+  }
+
+  function lightning(t, mono, active) {
+    if (!active) return;
+    var cyc = t % 9000;
+    var flash = 0;
+    if (cyc > 4200 && cyc < 4260) flash = 1 - Math.abs(cyc - 4230) / 30;
+    else if (cyc > 4340 && cyc < 4420) flash = (1 - Math.abs(cyc - 4380) / 40) * 0.6;
+    if (flash <= 0) return;
+    ctx.fillStyle = rgb([200, 210, 220], 0.10 * flash);
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function ripples(touches, warmth) {
+    if (!touches) return;
+    for (var i = 0; i < touches.length; i++) {
+      var tc = touches[i];
+      var life = clamp(tc.age / 950, 0, 1);
+      if (life >= 1) continue;
+      var ease = 1 - (1 - life) * (1 - life);
+      var r = 6 + ease * 86;
+      var a = 0.42 * (1 - life) * (1 - life);
+      ctx.strokeStyle = rgb(WARM, a);
+      ctx.lineWidth = 2.2 * (1 - life) + 0.3;
+      ctx.beginPath(); ctx.arc(tc.x, tc.y, r, 0, Math.PI * 2); ctx.stroke();
+      if (life < 0.4) {
+        ctx.strokeStyle = rgb(mix(WARM, GOLD, 0.3), a * 0.6);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(tc.x, tc.y, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+  }
+
+  function vignette(light, env, mono) {
+    var edge = env === "log" ? mix(MIRE, [60, 42, 24], 0.4) : MIRE;
+    edge = desat(edge, mono * 0.3);
+    var g = ctx.createRadialGradient(W / 2, H * 0.52, H * 0.28, W / 2, H * 0.52, H * 0.92);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, rgb(edge, env === "storm" ? 0.62 : 0.5));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  // ================= environments =================
+  // Each returns the turtle anchor {x, y, scale}.
+
+  function envBog(world, light, mono, K, horizon) {
+    horizonHaze(horizon, light, mono, "bog");
+    // still cold mist band
+    var mg = ctx.createLinearGradient(0, horizon - 14, 0, horizon + 30);
+    mg.addColorStop(0, rgb(SLATE, 0));
+    mg.addColorStop(0.5, rgb(desat(SLATE, mono), 0.10));
+    mg.addColorStop(1, rgb(SLATE, 0));
+    ctx.fillStyle = mg; ctx.fillRect(0, horizon - 14, W, 44);
+
+    var colFar = desat(mix(REED, MIRE, 0.55), mono), colNear = desat(mix(REED, REEDL, 0.35), mono);
+    reedBand(0, 10, 0, W * 0.22, horizon - 2, 14, 30, colFar, colNear, 1.4, 2, 0.18, 0.4, 3, world.t, K);
+    reedBand(40, 48, W * 0.8, W, horizon - 2, 14, 34, colFar, colNear, 1.4, 2, 0.18, 0.4, 3, world.t, K);
+
+    var x0 = W * 0.16, x1 = W * 0.74;
+    var surf = drawLog(x0, x1, horizon + 6, light, mono, K, world.t);
+    var tf = 0.66; // turtle near the warm/kept end; the wide open stretch is the point
+    return { x: x0 + (x1 - x0) * tf, y: surf(tf), scale: 1, onLog: { x0: x0, x1: x1, surf: surf } };
+  }
+
+  function envWetland(world, light, mono, K, horizon) {
+    horizonHaze(horizon, light, mono, "wetland");
+    var colFar = desat(mix(REED, MIRE, 0.5), mono), colNear = desat(mix(REED, REEDL, 0.25), mono);
+    reedBand(0, 18, 0, W, horizon - 2, 12, 26, colFar, colNear, 1.2, 1.8, 0.14, 0.30, 3.5, world.t, K);
+
+    var cx = drawPath(horizon, world.progress, mono, light);
+    var gap = { cx: cx, w: W * 0.22 };
+    var colFar2 = desat(mix(REED, MIRE, 0.35), mono), colNear2 = desat(mix(REEDL, GOLD, light * 0.3), mono);
+    reedBand(18, 50, W * 0.06, W * 0.94, horizon + 2, 26, 62, colFar2, colNear2, 2.2, 3.4, 0.42, 0.75, 8, world.t, K, gap);
+
+    var ty = horizon + 6 + Math.sin(clamp(world.progress, 0, 1) * Math.PI) * -2;
+    return { x: cx, y: ty, scale: 1, gap: gap };
+  }
+
+  function envStream(world, light, mono, K, horizon) {
+    horizonHaze(horizon, light, mono, "stream");
+    var colFar = desat(mix(REED, MIRE, 0.45), mono), colNear = desat(mix(REED, REEDL, 0.3), mono);
+    reedBand(0, 14, 0, W, horizon - 4, 10, 22, colFar, colNear, 1.2, 1.8, 0.14, 0.28, 3, world.t, K);
+
+    var stones = [W * 0.22, W * 0.42, W * 0.6, W * 0.78];
+    drawStones(stones, horizon + 10, mono, light);
+
+    var colNear2 = desat(mix(REEDL, GOLD, light * 0.2), mono);
+    reedBand(20, 40, -W * 0.06, W * 0.18, horizon + 30, 40, 78, colFar, colNear2, 3, 4.6, 0.55, 0.85, 5, world.t, K, null, 4);
+    reedBand(40, 60, W * 0.82, W * 1.06, horizon + 30, 40, 78, colFar, colNear2, 3, 4.6, 0.55, 0.85, 5, world.t, K, null, -4);
+
+    var f = clamp(world.progress, 0, 1);
+    var tx = W * (0.18 + 0.64 * f);
+    var ty = horizon + 8 + Math.sin(f * Math.PI * 3.1) * 2.5;
+    return { x: tx, y: ty, scale: 0.94, current: true };
+  }
+
+  function envPool(world, light, mono, K, horizon) {
+    horizonHaze(horizon, light, mono, "pool");
+    // deliberately spare — one or two far reeds, most of the frame is stillness
+    var colFar = desat(mix(REED, MIRE, 0.55), mono);
+    reedBand(2, 5, W * 0.03, W * 0.16, horizon - 2, 16, 30, colFar, colFar, 1.2, 1.4, 0.14, 0.2, 1.4, world.t, K);
+    reedBand(9, 11, W * 0.84, W * 0.97, horizon - 2, 16, 30, colFar, colFar, 1.2, 1.4, 0.14, 0.2, 1.4, world.t, K);
+    return { x: W * 0.46, y: horizon + 14, scale: 1.02, reflect: true };
+  }
+
+  function envStorm(world, light, mono, K, horizon) {
+    // lower, heavier sky presence — storm horizon sits higher on screen
+    var colFar = desat(mix(REED, MIRE, 0.35), 1);
+    var colNear = desat(mix(REED, [40, 46, 40], 0.2), 1);
+    reedBand(0, 34, 0, W, horizon + 4, 30, 72, colFar, colNear, 2, 3.6, 0.4, 0.7, 22, world.t, K, null, K ? 0 : -6);
+    reedBand(34, 60, -W * 0.05, W * 1.05, horizon + 26, 46, 96, colFar, colNear, 2.6, 4.4, 0.45, 0.78, 30, world.t, K, null, 10);
+
+    var f = clamp(world.progress, 0, 1);
+    var lean = K ? Math.sin(world.t / 500) * 1.4 : 0;
+    var tx = W * (0.24 + 0.5 * f);
+    var ty = horizon + 34;
+    return { x: tx, y: ty, scale: 1, lean: -6 + lean, storm: true };
+  }
+
+  function envLog(world, light, mono, K, horizon) {
+    horizonHaze(horizon, light, mono, "log");
+    var colFar = desat(mix(REEDL, GOLD, 0.3), mono), colNear = desat(mix(REEDL, GOLD, 0.55), mono);
+    reedBand(0, 14, W * 0.04, W * 0.3, horizon - 2, 12, 24, colFar, colNear, 1.3, 1.9, 0.16, 0.36, 3, world.t, K);
+    reedBand(50, 64, W * 0.7, W * 0.98, horizon - 2, 14, 30, colFar, colNear, 1.3, 2, 0.18, 0.4, 3, world.t, K);
+
+    var x0 = W * 0.14, x1 = W * 0.8;
+    var surf = drawLog(x0, x1, horizon + 8, light, mono, K, world.t);
+    var openF = 0.28, turtleF = 0.7;
+    return { x: x0 + (x1 - x0) * turtleF, y: surf(turtleF), scale: 1, onLog: { x0: x0, x1: x1, surf: surf, openF: openF } };
+  }
+
+  // ================= companions dispatch =================
+
+  function drawCast(cast, horizon, world, mono, K, gapInfo) {
+    if (!cast) return;
+    for (var i = 0; i < cast.length; i++) {
+      var c = cast[i];
+      var cx = W * (c.x != null ? c.x : 0.7);
+      if (c.who === "frog") {
+        var fy = horizon + 30;
+        frog(cx * 0.72 + W * 0.1, fy, 1.7, world.t, mono, K);
+      } else if (c.who === "heron") {
+        // Stand clearly beside the turtle, never on its path: the wetland
+        // traversal (envWetland) tops out at x = W*0.72, so anchor the heron
+        // well past that with a firm gap, and ground her foot on the
+        // horizon line itself (not far below it) so the leg never reads as
+        // planted underground or skewered through the turtle's shell.
+        var hs = 1.95;
+        var hx = W * 0.87;
+        var footY = horizon + 4;
+        heron(hx, footY - 46 * hs, hs, world.t, mono, K);
+      } else if (c.who === "beaver") {
+        beaver(cx * 0.7 + W * 0.08, horizon + 26, 1.4, world.t, mono, K);
+      } else if (c.who === "crow") {
+        crow(clamp(cx, W * 0.55, W * 0.85), horizon - 46, 1.5, world.t, mono, K);
+      } else if (c.who === "fen") {
+        // placed narratively in the log's open end, not at the generic slot
+        continue; // handled by caller once log anchor is known
+      }
+    }
+  }
+
+  // ================= master draw =================
+
+  function draw(world) {
+    if (!ctx || !W || !H) return;
+    var light = clamp(world.light || 0, 0, 1);
+    var fx = world.fx || {};
+    var mono = clamp(fx.mono || 0, 0, 1);
+    var rainAmt = clamp(fx.rain || 0, 0, 1);
+    var K = world.reduceMotion ? 0 : 1;
+    var env = world.env || "bog";
+    var t = world.t || 0;
+
+    var horizon = H * (env === "storm" ? 0.56 : env === "log" ? 0.60 : 0.61);
+
+    ctx.clearRect(0, 0, W, H);
+    skyGrad(light, mono, env);
+    clouds(light, mono, env, t, K);
+    sunGlow(light, mono, horizon, env);
+    waterGrad(t, light, mono, horizon, env, K);
+    // re-assert sun bloom lightly over the water for continuity on 'log'
+    if (env === "log") sunGlow(light, mono, horizon, env);
+
+    var anchor;
+    if (env === "wetland") anchor = envWetland(world, light, mono, K, horizon);
+    else if (env === "stream") anchor = envStream(world, light, mono, K, horizon);
+    else if (env === "pool") anchor = envPool(world, light, mono, K, horizon);
+    else if (env === "storm") anchor = envStorm(world, light, mono, K, horizon);
+    else if (env === "log") anchor = envLog(world, light, mono, K, horizon);
+    else anchor = envBog(world, light, mono, K, horizon);
+
+    // pool reflection sits on the water surface, before the turtle itself
+    var scaleBase = clamp(W / 900, 0.72, 1.4);
+    var facing = world.turtle ? (world.turtle.facing || 1) : 1;
+    if (anchor.reflect) {
+      turtleReflection(anchor.x, anchor.y, scaleBase * anchor.scale, facing, light, mono, t, K);
+    }
+
+    // companions (frog/heron) — fen is placed on the log's open end below
+    drawCast(world.cast, horizon, world, mono, K);
+    if (anchor.onLog && world.cast) {
+      for (var i = 0; i < world.cast.length; i++) {
+        if (world.cast[i].who === "fen") {
+          var of = anchor.onLog.openF != null ? anchor.onLog.openF : 0.3;
+          var ox = anchor.onLog.x0 + (anchor.onLog.x1 - anchor.onLog.x0) * of;
+          fenGhost(ox, anchor.onLog.surf(of) - 12, 1.5, light, mono, t, K);
+        }
+      }
+    } else if (env === "bog") {
+      // reveal 0: the open place exists but stays wholly empty — no ghost.
+    }
+
+    // the turtle
+    var gait = world.turtle ? (world.turtle.gait || 0) : 0;
+    var warmth = clamp(world.warmth || 0, 0, 1.4);
+    if (anchor.storm) {
+      ctx.save();
+      ctx.translate(anchor.x, anchor.y);
+      ctx.rotate((anchor.lean || 0) * Math.PI / 180);
+      turtle(0, 0, scaleBase * anchor.scale, facing, light, warmth, mono, gait, t, K, world.reduceMotion);
+      ctx.restore();
+    } else {
+      turtle(anchor.x, anchor.y, scaleBase * anchor.scale, facing, light, warmth, mono, gait, t, K, world.reduceMotion);
+    }
+
+    // foreground framing reeds — closest layer, drawn over the scene edges
+    if (env === "wetland" || env === "stream" || env === "log") {
+      var colFarF = desat(mix(REED, MIRE, 0.2), mono), colNearF = desat(mix(REEDL, env === "log" ? GOLD : REED, 0.4), mono);
+      reedBand(60, 72, -W * 0.06, W * 0.2, H + 6, 90, 170, colFarF, colNearF, 4, 7, 0.6, 0.92, 6, t, K);
+      reedBand(60, 72, W * 0.82, W * 1.06, H + 6, 90, 170, colFarF, colNearF, 4, 7, 0.6, 0.92, 6, t, K);
+    } else if (env === "storm") {
+      var colFarS = desat(mix(REED, MIRE, 0.15), 1), colNearS = desat(mix(REED, SILT, 0.2), 1);
+      reedBand(60, 72, -W * 0.08, W * 0.24, H + 6, 110, 190, colFarS, colNearS, 5, 8, 0.65, 0.95, 26, t, K, null, K ? 0 : -10);
+      reedBand(60, 72, W * 0.78, W * 1.08, H + 6, 110, 190, colFarS, colNearS, 5, 8, 0.65, 0.95, 26, t, K, null, K ? 0 : 10);
+    }
+
+    rain(t, rainAmt, K, mono);
+    lightning(t, mono, env === "storm" && K);
+    ripples(world.touches, warmth);
+    vignette(light, env, mono);
+  }
+
+  TW.Render = { init: init, resize: resize, draw: draw, lightColor: lightColor };
+})(window.TW = window.TW || {});
+
+</script>
+<script>
+/* audio.js — synthesized WebAudio atmosphere for "The Warmth He Kept".
+ * No external files: every sound is oscillators + filtered noise, built once
+ * into a small persistent graph and only ever *automated* per frame (no node
+ * churn in the hot path). Off by default. Never throws, never blocks the
+ * core loop — every public entry point is a defensive no-op when audio is
+ * unavailable, disabled, or not yet built.
+ *
+ * DESIGN — a bog that breathes, not a drone that loops:
+ *  - PAD: an open fifth (root+fifth, detuned into a slow beat) reads as
+ *    hollow/ambiguous at low `light`. As light rises the beat narrows to
+ *    stillness and a major third + octave fade in — the same notes resolve
+ *    from an unsettled open interval into a warm triad. That resolution IS
+ *    the COLD->GOLD arc, felt harmonically rather than just in volume.
+ *  - WATER: pink-noise through a lowpass, breathing on a slow sub-audio LFO
+ *    (bog water lapping). Level/brightness vary a little by environment.
+ *  - WIND/RAIN: a second pink-noise voice through a bandpass whose center
+ *    and gain track `fx.rain`; a slow random "gust" wander keeps the storm
+ *    alive instead of static hiss.
+ *  - LIFE: sparse, environment-flavored blips (reed creak / insect chirp /
+ *    water drip / soft bird) scheduled at random intervals — present and
+ *    quiet in the wetland, hushed by grief at low light, silenced by rain.
+ *  - WARM BLOOM: a soft consonant tone that only wakes once light passes
+ *    ~0.5, blooming slowly through `return` into `log_gold`.
+ *  - TICKLE: a short watery plip, pitch drawn from the pad's own pentatonic
+ *    (so taps sound musically "in the world"), randomized so rapid taps
+ *    feel organic, brightened subtly by warmth. Always ramped, never a
+ *    hard gain step.
+ *  - Stereo width (pad/water/rain pan spread) narrows toward `fx.mono` —
+ *    the storm loses its air of space along with its colour.
+ */
+(function (TW) {
+  "use strict";
+
+  var actx = null, built = false, ready = false, enabled = false;
+  var suspendTimer = null;
+
+  // top of chain
+  var mix = null, comp = null, master = null;
+
+  // pad (drone chord)
+  var padBus = null, padFilter = null;
+  var pad = null; // { rootA,rootB,fifthA,fifthB,octave,third,shimmer : {osc,gain[,panner]} }
+
+  // water bed
+  var waterSrc = null, waterFilter = null, waterBus = null, waterLfo = null, waterLfoGain = null;
+
+  // rain / wind bed
+  var rainSrc = null, rainFilter = null, rainBus = null;
+  var gustOffset = 0, nextGustTime = 0;
+
+  // warm bloom
+  var warmOsc = null, warmFilter = null, warmGain = null;
+
+  // shared buffers for one-shot voices
+  var dropBuffer = null;
+
+  // life scheduler (reed/insect/drip/bird)
+  var nextLifeTime = 0;
+
+  // panners we narrow toward mono
+  var panners = []; // [{node, base}]
+
+  var PENTA = [220.00, 246.94, 277.18, 329.63, 369.99, 440.00]; // A major-pentatonic, matches pad root A
+
+  var ENV = {
+    bog:     { water: 0.045, cutoff: 900,  lifeRate: 0.045, lifeType: "creak" },
+    wetland: { water: 0.065, cutoff: 1200, lifeRate: 0.10,  lifeType: "chirp" },
+    stream:  { water: 0.11,  cutoff: 1400, lifeRate: 0.08,  lifeType: "chirp" },
+    pool:    { water: 0.035, cutoff: 1000, lifeRate: 0.035, lifeType: "drip" },
+    storm:   { water: 0.03,  cutoff: 500,  lifeRate: 0.0,   lifeType: "creak" },
+    log:     { water: 0.055, cutoff: 1300, lifeRate: 0.075, lifeType: "bird" }
+  };
+  var ENV_DEFAULT = ENV.bog;
+
+  // ---------- tiny helpers ----------
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function smoothstep(v, a, b) {
+    if (a === b) return v < a ? 0 : 1;
+    var t = clamp01((v - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  }
+  function randRange(lo, hi) { return lo + Math.random() * (hi - lo); }
+  function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+  function safe(fn) { try { fn(); } catch (e) {} }
+
+  function makePinkBuffer(seconds) {
+    var len = Math.max(1, Math.round(actx.sampleRate * seconds));
+    var buf = actx.createBuffer(1, len, actx.sampleRate);
+    var d = buf.getChannelData(0);
+    // Paul Kellet's refined pink noise — soft, natural, no harsh hiss.
+    var b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (var i = 0; i < len; i++) {
+      var white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      var pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
+      b6 = white * 0.115926;
+      d[i] = pink * 0.11;
+    }
+    return buf;
+  }
+
+  function makeWhiteBuffer(seconds) {
+    var len = Math.max(1, Math.round(actx.sampleRate * seconds));
+    var buf = actx.createBuffer(1, len, actx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  function mkPanner(basePan) {
+    try {
+      var p = actx.createStereoPanner();
+      p.pan.value = basePan;
+      panners.push({ node: p, base: basePan });
+      return p;
+    } catch (e) { return null; }
+  }
+
+  function chain(nodes) {
+    for (var i = 0; i < nodes.length - 1; i++) {
+      if (nodes[i] && nodes[i + 1]) nodes[i].connect(nodes[i + 1]);
+    }
+  }
+
+  // ---------- lifecycle ----------
+  function init() {
+    if (actx) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+    } catch (e) { actx = null; }
+  }
+
+  function buildGraph() {
+    if (built || !actx) return;
+    built = true;
+    try {
+      mix = actx.createGain(); mix.gain.value = 1.0;
+      comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -22; comp.knee.value = 22; comp.ratio.value = 3;
+      comp.attack.value = 0.02; comp.release.value = 0.3;
+      master = actx.createGain(); master.gain.value = 0.0;
+      chain([mix, comp, master]);
+      master.connect(actx.destination);
+
+      buildPad();
+      buildWater();
+      buildRain();
+      buildWarm();
+
+      dropBuffer = makeWhiteBuffer(0.18);
+
+      var now = actx.currentTime;
+      nextLifeTime = now + randRange(2, 5);
+      nextGustTime = now + randRange(1.5, 3.5);
+
+      ready = true;
+    } catch (e) {
+      ready = false;
+    }
+  }
+
+  function buildPad() {
+    padBus = actx.createGain(); padBus.gain.value = 0.55;
+    padFilter = actx.createBiquadFilter(); padFilter.type = "lowpass"; padFilter.frequency.value = 500;
+    chain([padBus, padFilter, mix]);
+
+    function voice(freq, type, gainVal, panBase) {
+      var o = actx.createOscillator(); o.type = type; o.frequency.value = freq;
+      var g = actx.createGain(); g.gain.value = gainVal;
+      var p = mkPanner(panBase || 0);
+      if (p) chain([o, g, p, padBus]); else chain([o, g, padBus]);
+      o.start();
+      return { osc: o, gain: g };
+    }
+
+    pad = {
+      rootA: voice(55.00, "sine", 0.11, -0.18),
+      rootB: voice(55.00, "sine", 0.11, 0.18),
+      fifthA: voice(82.41, "sine", 0.085, -0.30),
+      fifthB: voice(82.41, "sine", 0.085, 0.30),
+      octave: voice(110.00, "triangle", 0.0, -0.10),
+      third: voice(138.59, "triangle", 0.0, 0.10),
+      shimmer: voice(220.00, "sine", 0.0, 0.0)
+    };
+  }
+
+  function buildWater() {
+    var pink = makePinkBuffer(2.2);
+    waterSrc = actx.createBufferSource(); waterSrc.buffer = pink; waterSrc.loop = true;
+    waterFilter = actx.createBiquadFilter(); waterFilter.type = "lowpass"; waterFilter.frequency.value = 900; waterFilter.Q.value = 0.4;
+    waterBus = actx.createGain(); waterBus.gain.value = 0.045;
+    var p = mkPanner(-0.12);
+    if (p) chain([waterSrc, waterFilter, waterBus, p, mix]); else chain([waterSrc, waterFilter, waterBus, mix]);
+    waterSrc.start();
+
+    // slow lapping breath — additive modulation straight onto the gain param
+    waterLfo = actx.createOscillator(); waterLfo.type = "sine"; waterLfo.frequency.value = 0.085;
+    waterLfoGain = actx.createGain(); waterLfoGain.gain.value = 0.014;
+    waterLfo.connect(waterLfoGain); waterLfoGain.connect(waterBus.gain);
+    waterLfo.start();
+  }
+
+  function buildRain() {
+    var pink = makePinkBuffer(2.2);
+    rainSrc = actx.createBufferSource(); rainSrc.buffer = pink; rainSrc.loop = true;
+    rainFilter = actx.createBiquadFilter(); rainFilter.type = "bandpass"; rainFilter.frequency.value = 500; rainFilter.Q.value = 0.6;
+    rainBus = actx.createGain(); rainBus.gain.value = 0.0;
+    var p = mkPanner(0.14);
+    if (p) chain([rainSrc, rainFilter, rainBus, p, mix]); else chain([rainSrc, rainFilter, rainBus, mix]);
+    rainSrc.start();
+  }
+
+  function buildWarm() {
+    warmOsc = actx.createOscillator(); warmOsc.type = "sine"; warmOsc.frequency.value = 277.18; // C#4 — the pad's third, an octave up: the resolution glowing
+    warmFilter = actx.createBiquadFilter(); warmFilter.type = "lowpass"; warmFilter.frequency.value = 1200;
+    warmGain = actx.createGain(); warmGain.gain.value = 0.0;
+    chain([warmOsc, warmFilter, warmGain, mix]);
+    warmOsc.start();
+  }
+
+  function setEnabled(on) {
+    enabled = !!on;
+    if (!actx) return;
+    safe(function () {
+      if (suspendTimer) { clearTimeout(suspendTimer); suspendTimer = null; }
+      if (enabled) {
+        if (actx.state === "suspended") actx.resume();
+        buildGraph();
+        if (!ready) return;
+        var now = actx.currentTime;
+        master.gain.setTargetAtTime(0.62, now, 0.7);
+        nextLifeTime = now + randRange(1.5, 3);
+      } else {
+        if (!ready) return;
+        var now2 = actx.currentTime;
+        master.gain.setTargetAtTime(0.0, now2, 0.5);
+        // let the fade finish, then park the context to save CPU/battery.
+        suspendTimer = setTimeout(function () {
+          safe(function () { if (actx && actx.state === "running") actx.suspend(); });
+        }, 900);
+      }
+    });
+  }
+
+  // ---------- per-frame automation (no allocation, no node creation) ----------
+  function update(world) {
+    if (!actx || !enabled || !ready || !world) return;
+    safe(function () {
+      var now = actx.currentTime;
+      var light = clamp01(world.light || 0);
+      var warmth = clamp01(world.warmth || 0);
+      var rain = clamp01((world.fx && world.fx.rain) || 0);
+      var mono = clamp01((world.fx && world.fx.mono) || 0);
+      var progress = clamp01(world.progress || 0);
+      var env = ENV[world.env] || ENV_DEFAULT;
+
+      // ---- pad: open interval -> resolved triad as light rises ----
+      var beat = (1 - light) * 6.5; // cents of detune: wide/unsettled when cold, still when gold
+      pad.rootB.osc.detune.setTargetAtTime(beat, now, 1.5);
+      pad.fifthB.osc.detune.setTargetAtTime(beat * 0.8, now, 1.5);
+      pad.octave.gain.gain.setTargetAtTime(light * 0.07, now, 1.4);
+      pad.third.gain.gain.setTargetAtTime(smoothstep(light, 0.15, 0.65) * 0.10, now, 1.6);
+      pad.shimmer.gain.gain.setTargetAtTime(light * light * 0.05 + warmth * 0.025, now, 0.8);
+      padFilter.frequency.setTargetAtTime(320 + light * 1900 - rain * 250, now, 1.4);
+      padBus.gain.setTargetAtTime(0.5 + light * 0.22 + rain * 0.08, now, 1.2);
+
+      // ---- water bed: quiet lapping, brighter/fuller in moving water ----
+      waterFilter.frequency.setTargetAtTime(env.cutoff * (0.7 + light * 0.3), now, 1.0);
+      waterBus.gain.setTargetAtTime(env.water * (0.8 + light * 0.4), now, 1.0);
+
+      // ---- rain/wind: rises with fx.rain, wanders like real gusts ----
+      if (now >= nextGustTime) {
+        gustOffset = randRange(-260, 320);
+        nextGustTime = now + randRange(1.6, 4.2);
+      }
+      rainFilter.frequency.setTargetAtTime(480 + rain * 1700 + gustOffset * rain, now, 0.6);
+      rainBus.gain.setTargetAtTime(rain * rain * 0.5, now, 0.55);
+
+      // ---- warm bloom: only wakes past mid-light, blooms slowly ----
+      var bloom = Math.max(0, light - 0.5) * 0.45 + warmth * 0.05;
+      warmGain.gain.setTargetAtTime(bloom, now, 1.6);
+      warmFilter.frequency.setTargetAtTime(900 + light * 900, now, 1.5);
+
+      // ---- stereo width narrows toward monochrome/storm ----
+      var widthK = 1 - mono * 0.85;
+      for (var i = 0; i < panners.length; i++) {
+        panners[i].node.pan.setTargetAtTime(panners[i].base * widthK, now, 0.8);
+      }
+
+      // ---- sparse life texture: rare, environment-flavored, hushed by rain/grief ----
+      if (env.lifeRate > 0 && rain < 0.35 && now >= nextLifeTime) {
+        spawnLife(env.lifeType, light, warmth);
+        var base = 1 / env.lifeRate;
+        var quiet = 1 + (1 - light) * 1.6 + rain * 4; // sparser when cold or wet
+        var hurry = 1 - progress * 0.1;
+        nextLifeTime = now + base * quiet * hurry * randRange(0.65, 1.5);
+      } else if (rain >= 0.35) {
+        // keep the scheduler from bursting the instant the storm passes
+        nextLifeTime = Math.max(nextLifeTime, now + 1.2);
+      }
+    });
+  }
+
+  // ---------- one-shot voices (self-cleaning; never accumulate) ----------
+  // `sources` = nodes that need .stop() (oscillators/buffer sources).
+  // `allNodes` = every node created for this voice (sources + filters +
+  // gains + panner) — every one of them gets disconnected once the voice
+  // truly ends, so the persistent graph never grows. If a panner was
+  // allocated for this voice it is also removed from the shared `panners`
+  // list that `update()` narrows toward mono, so that list stays bounded
+  // to the pad/water/rain panners plus whatever voices are briefly alive.
+  function endVoice(sources, allNodes, stopAt, panNode) {
+    var cleaned = false;
+    function cleanup() {
+      if (cleaned) return; cleaned = true;
+      for (var j = 0; j < allNodes.length; j++) {
+        try { allNodes[j].disconnect(); } catch (e) {}
+      }
+      if (panNode) {
+        for (var k = 0; k < panners.length; k++) {
+          if (panners[k].node === panNode) { panners.splice(k, 1); break; }
+        }
+      }
+    }
+    for (var i = 0; i < sources.length; i++) {
+      var n = sources[i];
+      try { n.onended = cleanup; } catch (e) {}
+      try { n.stop(stopAt); } catch (e) {}
+    }
+  }
+
+  function spawnLife(type, light, warmth) {
+    safe(function () {
+      var now = actx.currentTime;
+      var pan = mkPanner(randRange(-0.5, 0.5));
+      var g = actx.createGain(); g.gain.value = 0.0001;
+      var out = pan ? [pan, mix] : [mix]; // appended after each branch's own gain — must not repeat it
+
+      if (type === "chirp") {
+        var o = actx.createOscillator(); o.type = "sine";
+        var f = randRange(1400, 2600);
+        o.frequency.setValueAtTime(f, now);
+        o.frequency.exponentialRampToValueAtTime(f * randRange(1.15, 1.4), now + 0.045);
+        o.frequency.exponentialRampToValueAtTime(f * 0.9, now + 0.14);
+        var bp = actx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = 6;
+        chain([o, bp, g].concat(out));
+        var peak = 0.02 + light * 0.02;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(peak, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        o.start(now);
+        endVoice([o], [o, bp, g].concat(pan ? [pan] : []), now + 0.2, pan);
+      } else if (type === "drip") {
+        var o2 = actx.createOscillator(); o2.type = "sine";
+        var f2 = randRange(700, 1300);
+        o2.frequency.setValueAtTime(f2, now);
+        o2.frequency.exponentialRampToValueAtTime(f2 * 0.6, now + 0.3);
+        chain([o2, g].concat(out));
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.03, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+        o2.start(now);
+        endVoice([o2], [o2, g].concat(pan ? [pan] : []), now + 0.4, pan);
+      } else if (type === "bird") {
+        var o3 = actx.createOscillator(); o3.type = "sine";
+        var f3 = randRange(1500, 2100);
+        o3.frequency.setValueAtTime(f3, now);
+        o3.frequency.exponentialRampToValueAtTime(f3 * 0.82, now + 0.22);
+        var lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
+        chain([o3, lp, g].concat(out));
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.022 + warmth * 0.01, now + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+        o3.start(now);
+        endVoice([o3], [o3, lp, g].concat(pan ? [pan] : []), now + 0.55, pan);
+      } else { // "creak" — low reed/log tone, the default hushed sound
+        var o4 = actx.createOscillator(); o4.type = "triangle";
+        var f4 = randRange(140, 220);
+        o4.frequency.setValueAtTime(f4, now);
+        o4.frequency.exponentialRampToValueAtTime(f4 * 0.75, now + 0.5);
+        var lp2 = actx.createBiquadFilter(); lp2.type = "lowpass"; lp2.frequency.value = 500;
+        chain([o4, lp2, g].concat(out));
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.018, now + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+        o4.start(now);
+        endVoice([o4], [o4, lp2, g].concat(pan ? [pan] : []), now + 0.65, pan);
+      }
+    });
+  }
+
+  // ---------- tickle: soft watery plip, randomized, warmth-scaled ----------
+  function tickle(x, y, warmth) {
+    if (!actx || !enabled || !ready) return;
+    safe(function () {
+      var now = actx.currentTime;
+      var w = clamp01((warmth || 0) / 1.4);
+      var octaveUp = w > 0.7 && Math.random() < 0.3;
+      var freq = pick(PENTA) * (octaveUp ? 2 : 1) * randRange(0.985, 1.015);
+
+      var panBase = 0;
+      try {
+        var vw = window.innerWidth || 0;
+        if (vw > 0 && typeof x === "number") panBase = clamp01(x / vw) * 2 - 1;
+      } catch (e) {}
+      panBase *= 0.6;
+      var pan = mkPanner(panBase);
+
+      // tonal body — sine with a gentle downward glide, like a droplet settling
+      var o = actx.createOscillator(); o.type = "sine";
+      o.frequency.setValueAtTime(freq, now);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.82, now + 0.42);
+      var og = actx.createGain(); og.gain.value = 0.0001;
+      var outChain = pan ? [pan, mix] : [mix]; // appended after each branch's own gain — must not repeat it
+      chain([o, og].concat(outChain));
+
+      // soft noise transient beneath the tone — the "watery" edge, no click
+      var ns = actx.createBufferSource(); ns.buffer = dropBuffer;
+      var nsFilter = actx.createBiquadFilter(); nsFilter.type = "bandpass";
+      nsFilter.frequency.value = freq * 1.6; nsFilter.Q.value = 2.2;
+      var ng = actx.createGain(); ng.gain.value = 0.0001;
+      chain([ns, nsFilter, ng].concat(outChain));
+
+      var peak = 0.05 + w * 0.045;
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.exponentialRampToValueAtTime(peak, now + 0.018);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.exponentialRampToValueAtTime(peak * 0.55, now + 0.008);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+      o.start(now);
+      ns.start(now);
+
+      var allNodes = [o, og, ns, nsFilter, ng].concat(pan ? [pan] : []);
+      endVoice([o, ns], allNodes, now + 0.5, pan);
+    });
+  }
+
+  TW.Audio = { init: init, setEnabled: setEnabled, update: update, tickle: tickle };
+})(window.TW = window.TW || {});
+
+</script>
+<script>
+/* engine.js — state, loop, input, daily gate, unlock, persistence.
+ * Owns the source of truth; drives Render + Audio each frame.
+ *
+ * Feel goals (see BIBLE.md):
+ *  - every tickle is instantly rewarding but never maxes the world in one hit —
+ *    warmth builds like coaxing, not a switch.
+ *  - holding is patient and gentle; dragging ("stroking") is the richest input,
+ *    laying a trail of ripples and building warmth faster than a still hold.
+ *  - progress ONLY ever comes from the player's own warmth. Nothing auto-scrolls.
+ *  - the daily gate arrives calmly, at a natural pause, never mid-gesture.
+ */
+(function (TW) {
+  // ---------- tuning ----------
+  var GATE_SECONDS = 30;              // active play-seconds per calendar day
+  var GATE_GRACE_MS = 5000;           // max delay easing to the gate once due
+  var MIN_READ_BEFORE_GATE = 500;     // ms the current line must have been up
+
+  var WARM_CAP = 1.3;                 // internal warmth ceiling (display clamps to 1)
+  var WARM_DECAY = 0.55;              // warmth lost per second
+
+  var TAP_WARM = 0.55;                // warmth added per discrete tap
+  var TAP_STEP_BASE = 0.045;          // progress per tap, at zero warmth
+  var TAP_STEP_BONUS = 0.05;          // extra progress per tap at full warmth (coaxing ramp)
+
+  var HOLD_WARM_TARGET = 1.15;        // warmth a stationary hold eases toward
+  var HOLD_WARM_EASE_MS = 480;        // ease time-constant for that approach
+  var HOLD_RATE_BASE = 0.085;         // progress/sec while holding, at zero warmth
+  var HOLD_RATE_BONUS = 0.16;         // extra progress/sec at full warmth
+
+  var STROKE_WARM_PER_PX = 0.0016;    // warmth per pixel dragged
+  var STROKE_STEP_PER_PX = 0.00034;   // progress per pixel dragged
+  var STROKE_MAX_SEG = 160;           // cap a single move segment (teleport guard)
+  var STROKE_SEG_PX = 16;             // spacing between ripple points along a stroke
+  var MAX_TOUCHES = 28;
+
+  var LIGHT_CAP = 0.25;                    // ceiling for player-earned baseline light
+  var LIGHT_NUDGE_TAP = 0.0018;            // baseline light per tap
+  var LIGHT_NUDGE_HOLD_PER_SEC = 0.05;     // baseline light/sec while holding
+  var LIGHT_NUDGE_STROKE_PER_PX = 0.0000045;
+
+  var LINE_HOLD_MIN = 2200, LINE_HOLD_PER_CHAR = 55, LINE_HOLD_MAX = 6200;
+  var AUTOSAVE_MS = 2500;             // throttle for mid-scene autosave while playing
+
+  var S = {
+    canvas: null, story: null, render: null, audio: null, dom: null,
+    ctx: null, dpr: 1, w: 0, h: 0,
+    running: false, mode: "title", // title | play | gate | end
+    sceneIndex: 0, progress: 0,
+    warmth: 0, lightBaseline: 0, light: 0,
+    touches: [], gait: 0, seen: [],
+    lastT: 0, secondsUsedToday: 0,
+    pendingGate: false, gateFlagT: 0,
+    free: false, reduceMotion: false,
+    curLine: null, curLineAt: 0, curLineHoldMs: LINE_HOLD_MIN, shownLineKey: "",
+    facing: 1, rafId: 0, lastVibeT: 0, lastAutosaveT: 0,
+    lastPointer: { x: 0, y: 0 }, activePointerId: null
+  };
+
+  // ---------- small utils ----------
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function scene() { return S.story.scenes[S.sceneIndex]; }
+  function warmthNorm() { return clamp(S.warmth, 0, 1); }
+  function storageAvailable() {
+    try { var k = "tw:__t"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; }
+    catch (e) { return false; }
+  }
+  var hasStorage = storageAvailable();
+
+  function buzz(ms, minGapMs) {
+    try {
+      if (!navigator || typeof navigator.vibrate !== "function") return;
+      var t = (window.performance && performance.now) ? performance.now() : Date.now();
+      if (t - S.lastVibeT < (minGapMs || 50)) return;
+      S.lastVibeT = t;
+      navigator.vibrate(ms);
+    } catch (e) {}
+  }
+
+  // ---------- persistence ----------
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+  function normalizePass(v) {
+    return (v || "").toString().trim().toLowerCase().replace(/[\s"'`]/g, "");
+  }
+  function queryParam(name) {
+    try {
+      var m = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search);
+      return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+    } catch (e) { return null; }
+  }
+  function load() {
+    // ?reset=1 wipes any prior save before anything else reads it — for testing.
+    var wantsReset = queryParam("reset") != null;
+    if (wantsReset && hasStorage) {
+      try { localStorage.removeItem("tw:save"); localStorage.removeItem("tw:done"); } catch (e) {}
+    }
+    if (!wantsReset && hasStorage) {
+      try {
+        var raw = localStorage.getItem("tw:save");
+        if (raw) {
+          var o = JSON.parse(raw);
+          S.sceneIndex = o.sceneIndex || 0;
+          S.progress = o.sceneProgress || 0;
+          S.lightBaseline = o.lightBaseline || 0;
+          S.free = !!o.free;
+          S.seen = o.seen || [];
+          S.secondsUsedToday = (o.lastDate === today()) ? (o.secondsUsedToday || 0) : 0;
+        }
+      } catch (e) {}
+    }
+    // URL unlock — checked after reset/load so `?reset=1&free=keepbasking` composes.
+    var freeParam = queryParam("free");
+    if (freeParam != null && normalizePass(freeParam) === normalizePass(S.story.meta.unlockCode)) {
+      S.free = true;
+    }
+  }
+  function save() {
+    if (!hasStorage) return;
+    try {
+      localStorage.setItem("tw:save", JSON.stringify({
+        lastDate: today(), secondsUsedToday: S.secondsUsedToday,
+        sceneIndex: S.sceneIndex, sceneProgress: S.progress,
+        lightBaseline: S.lightBaseline, free: S.free, seen: S.seen
+      }));
+    } catch (e) {}
+  }
+  function markSeen(id) {
+    if (S.seen.indexOf(id) === -1) S.seen.push(id);
+  }
+
+  // ---------- layout ----------
+  function resize() {
+    S.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    S.w = window.innerWidth; S.h = window.innerHeight;
+    S.canvas.width = Math.round(S.w * S.dpr); S.canvas.height = Math.round(S.h * S.dpr);
+    S.canvas.style.width = S.w + "px"; S.canvas.style.height = S.h + "px";
+    S.ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    S.render.resize(S.w, S.h, S.dpr);
+  }
+
+  function castPositions(sc) {
+    if (!sc.cast) return [];
+    return sc.cast.map(function (who, i) {
+      return { who: who, x: 0.68 + i * 0.08, y: 6, state: "idle" };
+    });
+  }
+
+  // ---------- input: the tickle ----------
+  var holding = false;
+
+  function pushTouch(x, y) {
+    S.touches.push({ x: x, y: y, age: 0 });
+    if (S.touches.length > MAX_TOUCHES) S.touches.splice(0, S.touches.length - MAX_TOUCHES);
+  }
+
+  // A discrete tap/click/keypress — instantly rewarding, never maxes the bloom
+  // in one hit, so a couple more taps still feel like they're building something.
+  function tickle(x, y) {
+    if (S.mode !== "play") return;
+    pushTouch(x, y);
+    var bonus = TAP_STEP_BONUS * warmthNorm();
+    S.warmth = clamp(S.warmth + TAP_WARM, 0, WARM_CAP);
+    S.progress += TAP_STEP_BASE + bonus;
+    S.lightBaseline = clamp(S.lightBaseline + LIGHT_NUDGE_TAP, 0, LIGHT_CAP);
+    if (S.audio) S.audio.tickle(x, y, warmthNorm());
+    buzz(9, 45);
+  }
+
+  // A drag/stroke segment — lays ripples along the path and rewards sustained
+  // motion more than a static hold, the way petting an animal actually works.
+  function addStroke(x0, y0, x1, y1) {
+    if (S.mode !== "play") return;
+    var dx = x1 - x0, dy = y1 - y0, dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1) return;
+    var capped = Math.min(dist, STROKE_MAX_SEG);
+    var steps = Math.max(1, Math.min(8, Math.round(dist / STROKE_SEG_PX)));
+    for (var i = 1; i <= steps; i++) {
+      var f = i / steps;
+      pushTouch(x0 + dx * f, y0 + dy * f);
+    }
+    S.warmth = clamp(S.warmth + capped * STROKE_WARM_PER_PX, 0, WARM_CAP);
+    S.progress += capped * STROKE_STEP_PER_PX;
+    S.lightBaseline = clamp(S.lightBaseline + capped * LIGHT_NUDGE_STROKE_PER_PX, 0, LIGHT_CAP);
+    if (S.audio && dist > STROKE_SEG_PX) S.audio.tickle(x1, y1, warmthNorm());
+    buzz(6, 90);
+  }
+
+  function point(e) {
+    var t = (e.touches && e.touches.length) ? e.touches[0] : e;
+    var r = S.canvas.getBoundingClientRect();
+    return { x: (t.clientX - r.left), y: (t.clientY - r.top) };
+  }
+
+  function onDown(e) {
+    var p = point(e);
+    holding = true;
+    S.lastPointer = p;
+    if (e.pointerId != null) {
+      S.activePointerId = e.pointerId;
+      try { S.canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    if (S.mode === "play") tickle(p.x, p.y);
+  }
+  function onMove(e) {
+    if (!holding || S.mode !== "play") { S.lastPointer = point(e); return; }
+    var events = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+    for (var i = 0; i < events.length; i++) {
+      var p = point(events[i]);
+      addStroke(S.lastPointer.x, S.lastPointer.y, p.x, p.y);
+      S.lastPointer = p;
+    }
+  }
+  function onUp(e) {
+    holding = false;
+    if (S.activePointerId != null) {
+      try { S.canvas.releasePointerCapture(S.activePointerId); } catch (err) {}
+      S.activePointerId = null;
+    }
+  }
+
+  // ---------- lines ----------
+  function lineHoldFor(line) {
+    if (!line) return LINE_HOLD_MIN;
+    var len = (line.text || "").length;
+    return clamp(LINE_HOLD_MIN + len * LINE_HOLD_PER_CHAR, LINE_HOLD_MIN, LINE_HOLD_MAX);
+  }
+  function updateLine(t, progressFrac) {
+    // Guard: if a scene completion flipped us out of play this frame (e.g. the
+    // final scene ended the game), don't re-surface the caption over the overlay.
+    if (S.mode !== "play") return;
+    var sc = scene();
+    var vis = S.story.linesUpTo(sc.id, progressFrac);
+    if (!vis.length) { return; }
+    var last = vis[vis.length - 1];
+    var key = sc.id + ":" + last.at;
+    if (key === S.shownLineKey) return;
+    // Never replace a line before it's had a fair, length-scaled read.
+    if (S.curLine && (t - S.curLineAt) < S.curLineHoldMs) return;
+    S.shownLineKey = key; S.curLine = last; S.curLineAt = t; S.curLineHoldMs = lineHoldFor(last);
+    setLine(last);
+  }
+  function setLine(line) {
+    var el = S.dom.line;
+    if (!line) { el.style.opacity = 0; return; }
+    el.style.opacity = 0;
+    setTimeout(function () {
+      el.textContent = line.text;
+      el.className = line.who && line.who !== "self" ? "who-" + line.who : "";
+      el.style.opacity = 1;
+    }, 220);
+  }
+  function chapter(sc) {
+    var el = S.dom.chapter;
+    if (sc.title) {
+      el.textContent = sc.title; el.style.opacity = 1;
+      setTimeout(function () { el.style.opacity = 0; }, 3200);
+    }
+  }
+
+  // ---------- scene flow ----------
+  function advanceSceneIfDone() {
+    var sc = scene();
+    if (S.progress >= sc.traverse) {
+      if (S.sceneIndex < S.story.scenes.length - 1) {
+        S.sceneIndex++; S.progress = 0; S.curLine = null; S.shownLineKey = "";
+        markSeen(scene().id);
+        setLine(null); chapter(scene());
+        save();
+      } else {
+        endGame();
+      }
+    }
+  }
+
+  // ---------- modes ----------
+  function showScreen(id) {
+    ["title", "gate", "end"].forEach(function (k) {
+      S.dom[k].classList.toggle("show", k === id);
+    });
+    // When any overlay (title/gate/end) is up, clear the in-world caption and
+    // chapter label so overlay copy never collides with them.
+    if (id) {
+      if (S.dom.line) S.dom.line.style.opacity = 0;
+      if (S.dom.chapter) S.dom.chapter.style.opacity = 0;
+      S.curLine = null; S.shownLineKey = "";
+    }
+  }
+  function startPlay() {
+    S.mode = "play"; S.pendingGate = false; showScreen(null);
+    markSeen(scene().id);
+    chapter(scene());
+  }
+  function gateOut() {
+    S.mode = "gate"; S.pendingGate = false; holding = false; save();
+    S.dom.gatemsg.textContent = gateMessage();
+    showScreen("gate");
+  }
+  function gateMessage() {
+    var msgs = [
+      "That is enough for today. Grief keeps the time it keeps. Come back tomorrow, and give him a little more.",
+      "Rest now. He'll wait on the log. He's good at waiting.",
+      "A little each day. That's how a thing this heavy gets carried.",
+      "Enough warmth for today. Tomorrow there'll be more to give."
+    ];
+    return msgs[S.sceneIndex % msgs.length];
+  }
+  function endGame() {
+    S.mode = "end"; S.progress = scene().traverse;
+    markSeen(scene().id);
+    if (hasStorage) { try { localStorage.setItem("tw:done", "1"); } catch (e) {} }
+    save();
+    showScreen("end");
+  }
+  function restart() {
+    S.sceneIndex = 0; S.progress = 0; S.lightBaseline = 0; S.warmth = 0;
+    S.curLine = null; S.shownLineKey = ""; S.touches = [];
+    save(); startPlay();
+  }
+
+  function tryUnlock(val) {
+    if (normalizePass(val) === normalizePass(S.story.meta.unlockCode)) {
+      S.free = true; save();
+      if (S.mode === "gate") startPlay();
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- loop ----------
+  function frame(t) {
+    if (!S.running) return;
+    if (document.hidden) {
+      // Don't burn cycles (or budget) while the tab is hidden. Resume cleanly.
+      S.rafId = requestAnimationFrame(frame);
+      return;
+    }
+    var dt = S.lastT ? (t - S.lastT) : 16; S.lastT = t;
+    dt = Math.min(dt, 50);
+
+    var sc = scene();
+    var progressFrac = 0;
+
+    if (S.mode === "play") {
+      progressFrac = clamp(S.progress / sc.traverse, 0, 1);
+
+      // continuous warmth while holding still (drag adds on top, via addStroke)
+      if (holding) {
+        S.warmth += (HOLD_WARM_TARGET - S.warmth) * Math.min(1, dt / HOLD_WARM_EASE_MS);
+        S.warmth = clamp(S.warmth, 0, WARM_CAP);
+        var rate = HOLD_RATE_BASE + HOLD_RATE_BONUS * warmthNorm();
+        S.progress += rate * dt / 1000;
+        S.lightBaseline = clamp(S.lightBaseline + LIGHT_NUDGE_HOLD_PER_SEC * dt / 1000, 0, LIGHT_CAP);
+      }
+
+      // daily budget — active play only, tab visible, not already free
+      if (!S.free && !S.pendingGate) {
+        S.secondsUsedToday += dt / 1000;
+        if (S.secondsUsedToday >= GATE_SECONDS) {
+          S.secondsUsedToday = GATE_SECONDS;
+          S.pendingGate = true; S.gateFlagT = t;
+        }
+      }
+      if (S.pendingGate) {
+        var lineSettled = !S.curLine || (t - S.curLineAt) > MIN_READ_BEFORE_GATE;
+        var overdue = (t - S.gateFlagT) > GATE_GRACE_MS;
+        if ((!holding && lineSettled) || overdue) gateOut();
+      }
+
+      S.gait += (holding || S.warmth > 0.1 ? 0.12 : 0.03) * (dt / 16.67);
+      advanceSceneIfDone();
+      progressFrac = clamp(S.progress / scene().traverse, 0, 1);
+      updateLine(t, progressFrac);
+
+      // Mid-scene autosave — cheap and throttled, so a reload or tab-close
+      // never loses more than a couple seconds of tickling. advanceSceneIfDone()
+      // already saves at scene boundaries; this covers everything in between.
+      if (!S.lastAutosaveT || t - S.lastAutosaveT >= AUTOSAVE_MS) {
+        S.lastAutosaveT = t;
+        save();
+      }
+    } else {
+      progressFrac = clamp(S.progress / sc.traverse, 0, 1);
+    }
+
+    // warmth decay (always, so it settles calmly even on title/gate/end)
+    S.warmth = Math.max(0, S.warmth - WARM_DECAY * dt / 1000);
+    // light eases toward scene baseline + player-earned baseline + transient bloom
+    sc = scene();
+    var target = clamp(sc.light + S.lightBaseline + warmthNorm() * 0.15, 0, 1);
+    S.light += (target - S.light) * Math.min(1, dt / 400);
+
+    // age + drop touches
+    for (var i = S.touches.length - 1; i >= 0; i--) {
+      S.touches[i].age += dt;
+      if (S.touches[i].age > 1000) S.touches.splice(i, 1);
+    }
+
+    var world = {
+      t: t, dt: dt, scene: sc, env: sc.env, progress: progressFrac,
+      light: S.light, warmth: clamp(S.warmth, 0, 1), touches: S.touches,
+      turtle: { x: clamp(0.2 + 0.5 * progressFrac, 0, 1), y: 0.6, facing: S.facing, gait: S.gait },
+      cast: castPositions(sc), fx: sc.fx || { rain: 0, mono: 0 },
+      reduceMotion: S.reduceMotion
+    };
+    S.render.draw(world);
+    if (S.audio) S.audio.update(world);
+
+    S.rafId = requestAnimationFrame(frame);
+  }
+
+  // ---------- init ----------
+  function init(cfg) {
+    S.canvas = cfg.canvas; S.story = cfg.story; S.render = cfg.render; S.audio = cfg.audio; S.dom = cfg.dom;
+    S.ctx = S.canvas.getContext("2d");
+
+    var mql = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mql) {
+      S.reduceMotion = !!mql.matches;
+      try { mql.addEventListener("change", function (e) { S.reduceMotion = e.matches; }); }
+      catch (e) { try { mql.addListener(function (e2) { S.reduceMotion = e2.matches; }); } catch (e3) {} }
+    }
+
+    S.render.init(S.canvas);
+    load();
+    resize();
+    window.addEventListener("resize", resize);
+
+    // input — pointer (covers mouse/touch/pen), keyboard fallback
+    S.canvas.addEventListener("pointerdown", onDown);
+    S.canvas.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("keydown", function (e) {
+      if (e.code !== "Space" || S.mode !== "play") return;
+      e.preventDefault();
+      if (!e.repeat) {
+        holding = true;
+        var x = S.w * clamp(0.2 + 0.5 * clamp(S.progress / scene().traverse, 0, 1), 0, 1);
+        var y = S.h * 0.58;
+        S.lastPointer = { x: x, y: y };
+        tickle(x, y);
+      }
+    });
+    window.addEventListener("keyup", function (e) {
+      if (e.code === "Space") holding = false;
+    });
+
+    // tab visibility — reset the clock so a big hidden gap never counts as a
+    // frame, and save immediately on the way out so backgrounding/switching
+    // apps never loses mid-scene progress (mobile sessions rarely end via
+    // the calm gate — they end by the player just leaving).
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { S.lastT = 0; }
+      else { holding = false; save(); }
+    });
+    // pagehide fires on tab close / navigation / iOS Safari backgrounding —
+    // the one lifecycle event that reliably fires even when visibilitychange
+    // doesn't. Deliberately not relying on beforeunload alone (unreliable on
+    // mobile Safari per the daily-gate contract).
+    window.addEventListener("pagehide", function () { save(); });
+
+    // dom buttons
+    S.dom.begin.addEventListener("click", function () {
+      if (!S.free && S.secondsUsedToday >= GATE_SECONDS) gateOut();
+      else startPlay();
+      if (S.audio) S.audio.init();
+    });
+    S.dom.again.addEventListener("click", restart);
+
+    function wire(inp) {
+      if (!inp) return;
+      inp.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        if (!tryUnlock(inp.value)) {
+          inp.value = ""; inp.placeholder = "not quite";
+          setTimeout(function () { inp.placeholder = "passphrase"; }, 1800);
+        }
+      });
+      // Auto-unlock the instant the correct phrase is fully typed — no need
+      // to hunt for Enter; easy for Matto, invisible for everyone else.
+      inp.addEventListener("input", function () {
+        if (normalizePass(inp.value) === normalizePass(S.story.meta.unlockCode)) tryUnlock(inp.value);
+      });
+      inp.addEventListener("focus", function () { inp.placeholder = "passphrase"; });
+    }
+    wire(S.dom.pass); wire(S.dom.pass2);
+
+    // sound toggle
+    var soundOn = false;
+    S.dom.sound.addEventListener("click", function () {
+      soundOn = !soundOn;
+      if (S.audio) { S.audio.init(); S.audio.setEnabled(soundOn); }
+      S.dom.sound.textContent = soundOn ? "sound on" : "sound off";
+    });
+
+    // start
+    showScreen("title");
+    S.mode = "title";
+    S.running = true;
+    S.rafId = requestAnimationFrame(frame);
+  }
+
+  // Debug hooks for testing/inspection only (used by screenshot harness).
+  function _jump(idOrIndex) {
+    var idx = typeof idOrIndex === "number" ? idOrIndex : 0;
+    if (typeof idOrIndex === "string") {
+      for (var i = 0; i < S.story.scenes.length; i++) if (S.story.scenes[i].id === idOrIndex) { idx = i; break; }
+    }
+    S.free = true; S.sceneIndex = idx; S.progress = scene().traverse * 0.55;
+    S.lightBaseline = 0; S.warmth = 0; S.curLine = null; S.shownLineKey = "";
+    S.pendingGate = false; holding = false; S.touches = [];
+    if (S.mode !== "play") startPlay();
+  }
+
+  TW.Engine = { init: init, _jump: _jump, _state: S };
+})(window.TW = window.TW || {});
+
+</script>
+<script>
+    document.addEventListener("DOMContentLoaded", function(){
+      window.TW.Engine.init({
+        canvas: document.getElementById("c"),
+        story: window.TW.STORY,
+        render: window.TW.Render,
+        audio: window.TW.Audio,
+        dom: {
+          line: document.getElementById("line"),
+          chapter: document.getElementById("chapter"),
+          title: document.getElementById("title"),
+          gate: document.getElementById("gate"),
+          gatemsg: document.getElementById("gatemsg"),
+          end: document.getElementById("end"),
+          endmsg: document.getElementById("endmsg"),
+          begin: document.getElementById("begin"),
+          again: document.getElementById("again"),
+          pass: document.getElementById("pass"),
+          pass2: document.getElementById("pass2"),
+          sound: document.getElementById("sound"),
+        }
+      });
+    });
+  </script>
+
