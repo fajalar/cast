@@ -666,6 +666,59 @@
     ctx.restore();
   }
 
+  function beaver(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.28);
+    ctx.beginPath(); ctx.ellipse(4, 15 * s, 24 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(s, s);
+    var c = desat([90, 68, 46], mono), cD = desat([64, 46, 30], mono);
+    var breathe = K ? 1 + Math.sin(t / 2400) * 0.02 : 1;
+    ctx.save(); ctx.scale(1, breathe);
+    // flat paddle tail
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.ellipse(22, 10, 13, 7, 0.15, 0, Math.PI * 2); ctx.fill();
+    // body, low and stout
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(-2, 4, 22, 14, 0, 0, Math.PI * 2); ctx.fill();
+    // head
+    ctx.beginPath(); ctx.ellipse(-24, -1, 10, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+    // small round ear
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.arc(-27, -8, 2.6, 0, Math.PI * 2); ctx.fill();
+    // eye
+    ctx.fillStyle = rgb([14, 14, 12]);
+    ctx.beginPath(); ctx.arc(-28, -2, 1.4, 0, Math.PI * 2); ctx.fill();
+    // front feet, tucked
+    ctx.fillStyle = rgb(cD);
+    ctx.beginPath(); ctx.ellipse(-8, 13, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function crow(x, y, s, t, mono, K) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = rgb(MIRE, 0.26);
+    ctx.beginPath(); ctx.ellipse(0, 15 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(s, s);
+    var c = desat([22, 22, 24], mono);
+    var hop = K ? Math.sin(t / 1300) * 1.2 : 0;
+    ctx.translate(0, hop);
+    // legs
+    ctx.strokeStyle = rgb(c); ctx.lineWidth = 1.6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(-2, 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3, 6); ctx.lineTo(3, 16); ctx.stroke();
+    // body, close feathers
+    ctx.fillStyle = rgb(c);
+    ctx.beginPath(); ctx.ellipse(0, -2, 10, 12, 0.1, 0, Math.PI * 2); ctx.fill();
+    // head + beak
+    ctx.beginPath(); ctx.ellipse(-8, -14, 6.5, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-13, -14); ctx.lineTo(-21, -12); ctx.lineTo(-13, -10.5); ctx.closePath(); ctx.fill();
+    // a single pale eye glint
+    ctx.fillStyle = rgb(PALE, 0.6);
+    ctx.beginPath(); ctx.arc(-9, -15.5, 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   // Fen — only as memory / the open place. A faint warm outline, never solid.
   function fenGhost(x, y, s, light, mono, t, K) {
     ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
@@ -849,6 +902,10 @@
       } else if (c.who === "heron") {
         var hx = clamp(cx, W * 0.6, W * 0.88);
         heron(hx, horizon - 4, 1.6, world.t, mono, K);
+      } else if (c.who === "beaver") {
+        beaver(cx * 0.7 + W * 0.08, horizon + 26, 1.4, world.t, mono, K);
+      } else if (c.who === "crow") {
+        crow(clamp(cx, W * 0.55, W * 0.85), horizon - 46, 1.5, world.t, mono, K);
       } else if (c.who === "fen") {
         // placed narratively in the log's open end, not at the generic slot
         continue; // handled by caller once log anchor is known
