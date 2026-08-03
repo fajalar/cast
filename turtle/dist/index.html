@@ -1837,7 +1837,7 @@
     pendingGate: false, gateFlagT: 0,
     free: false, reduceMotion: false,
     curLine: null, curLineAt: 0, curLineHoldMs: LINE_HOLD_MIN, shownLineKey: "",
-    facing: 1, rafId: 0, lastVibeT: 0, lastAutosaveT: 0,
+    facing: 1, lastTurtleX: null, facingScene: -1, rafId: 0, lastVibeT: 0, lastAutosaveT: 0,
     lastPointer: { x: 0, y: 0 }, activePointerId: null
   };
 
@@ -2101,6 +2101,7 @@
   function restart() {
     S.sceneIndex = 0; S.progress = 0; S.lightBaseline = 0; S.warmth = 0;
     S.curLine = null; S.shownLineKey = ""; S.touches = [];
+    S.facing = 1; S.lastTurtleX = null; S.facingScene = -1;
     save(); startPlay();
   }
 
@@ -2182,10 +2183,25 @@
       if (S.touches[i].age > 1000) S.touches.splice(i, 1);
     }
 
+    // Face the way he's actually travelling. He advances left->right across a
+    // scene (x grows with progress): moving right faces right, moving left faces
+    // left. Convention: facing >= 0 draws him facing left, facing < 0 faces
+    // right. Ignore the snap-back to the left edge when a new scene resets
+    // progress (that's a cut, not a step), so he keeps facing his direction of
+    // travel across scene boundaries. He starts facing left until he first moves.
+    var turtleX = clamp(0.2 + 0.5 * progressFrac, 0, 1);
+    if (S.lastTurtleX != null && S.facingScene === S.sceneIndex) {
+      var dx = turtleX - S.lastTurtleX;
+      if (dx > 0.0008) S.facing = -1;       // moving right -> face right
+      else if (dx < -0.0008) S.facing = 1;  // moving left  -> face left
+    }
+    S.lastTurtleX = turtleX;
+    S.facingScene = S.sceneIndex;
+
     var world = {
       t: t, dt: dt, scene: sc, env: sc.env, progress: progressFrac,
       light: S.light, warmth: clamp(S.warmth, 0, 1), touches: S.touches,
-      turtle: { x: clamp(0.2 + 0.5 * progressFrac, 0, 1), y: 0.6, facing: S.facing, gait: S.gait },
+      turtle: { x: turtleX, y: 0.6, facing: S.facing, gait: S.gait },
       cast: castPositions(sc), fx: sc.fx || { rain: 0, mono: 0 },
       reduceMotion: S.reduceMotion
     };
