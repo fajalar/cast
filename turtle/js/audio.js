@@ -82,6 +82,16 @@
   function randRange(lo, hi) { return lo + Math.random() * (hi - lo); }
   function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
 
+  // Per-stage swell for the background pad: near-silent at a stage's start,
+  // winds up over the first stretch, holds a brief plateau, then winds down
+  // toward the stage's end. Keyed to per-scene `progress` (0..1) so the drone
+  // breathes with each leg of the journey instead of droning constantly.
+  function stageSwell(p) {
+    var up = smoothstep(p, 0.06, 0.46);
+    var down = 1 - smoothstep(p, 0.60, 0.98);
+    return Math.min(up, down);
+  }
+
   function safe(fn) { try { fn(); } catch (e) {} }
 
   function makePinkBuffer(seconds) {
@@ -270,7 +280,13 @@
       pad.third.gain.gain.setTargetAtTime(smoothstep(light, 0.15, 0.65) * 0.10, now, 1.6);
       pad.shimmer.gain.gain.setTargetAtTime(light * light * 0.05 + warmth * 0.025, now, 0.8);
       padFilter.frequency.setTargetAtTime(320 + light * 1900 - rain * 250, now, 1.4);
-      padBus.gain.setTargetAtTime(0.5 + light * 0.22 + rain * 0.08, now, 1.2);
+      // Quieter than before, and no longer a constant bed: a slow per-stage
+      // swell (up at the start, down toward the end) rides on a small floor so
+      // the drone recedes instead of sitting on top of everything. Long time
+      // constant = gentle, unhurried build/decay across each leg.
+      var swell = stageSwell(progress);
+      var padLevel = (0.07 + 0.22 * swell) * (0.9 + light * 0.22) + rain * 0.04;
+      padBus.gain.setTargetAtTime(padLevel, now, 2.6);
 
       // ---- water bed: quiet lapping, brighter/fuller in moving water ----
       waterFilter.frequency.setTargetAtTime(env.cutoff * (0.7 + light * 0.3), now, 1.0);
