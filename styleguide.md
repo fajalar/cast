@@ -11,7 +11,7 @@ Defined as CSS custom properties on `:root`.
 | Token | Value | Role |
 |---|---|---|
 | `--void-deep` | `#05060F` | Deepest ground — page background, `theme-color`, button ink |
-| `--void` | `#0B0E1A` | Night — background-gradient core, banner base |
+| `--void` | `#0B0E1A` | Night — background-gradient core |
 | `--ember` | `#C8954A` | Warm start — the sigil's low-charge glow |
 | `--arcane` | `#B9A8FF` | The accent — headings, buttons, links, charged sigil |
 | `--bright` | `#F4ECD8` | Parchment light — primary text and the cast flash |
@@ -20,7 +20,7 @@ Defined as CSS custom properties on `:root`.
 
 **The charge.** The palette is a state, not a flat set. As the sigil fills, its light lerps `--ember → --arcane → --bright` (mirrored in JS as `EMBER [200,149,74] → ARCANE [185,168,255] → BRIGHT [244,236,216]`). Ember is idle, arcane is charging, bright is the cast.
 
-**Derived surfaces.** The support box and tip banner reuse `--arcane` at low alpha: background `rgba(185,168,255,0.05)`, borders `rgba(185,168,255,0.22)`–`0.28`. Body copy is `--bright` at 82% (`rgba(244,236,216,0.82)`).
+**Derived surfaces.** Body copy is `--bright` at 82% (`rgba(244,236,216,0.82)`).
 
 ## Type
 

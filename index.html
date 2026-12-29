@@ -240,31 +240,6 @@
     font-style: italic;
   }
 
-  /* support / tip box */
-  .support {
-    margin: 3rem 0 0;
-    padding: 1.8rem;
-    border: 1px solid rgba(185, 168, 255, 0.22);
-    border-radius: 14px;
-    background: rgba(185, 168, 255, 0.05);
-  }
-  .support h2 { margin-top: 0; }
-  .support p { margin-bottom: 1.2rem; }
-  .btn {
-    display: inline-block;
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 0.9rem;
-    letter-spacing: 0.03em;
-    text-decoration: none;
-    color: var(--void-deep);
-    background: var(--arcane);
-    padding: 0.7rem 1.3rem;
-    border-radius: 9px;
-    transition: transform 0.15s ease, background 0.15s ease;
-  }
-  .btn:hover { background: var(--bright); transform: translateY(-1px); }
-  .btn:focus-visible { outline: 2px solid var(--bright); outline-offset: 3px; }
-
   footer {
     max-width: 640px;
     margin: 0 auto;
@@ -276,46 +251,9 @@
   footer a { color: var(--dim); }
   footer p { margin-bottom: 0.9rem; }
 
-  /* ---------- support banner (slides up after a cast) ---------- */
-  #support-banner {
-    position: fixed;
-    left: 50%;
-    bottom: 0;
-    transform: translate(-50%, 130%);
-    z-index: 50;
-    width: min(520px, calc(100vw - 24px));
-    margin-bottom: 14px;
-    padding: 1rem 1.1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.9rem;
-    background: rgba(11, 14, 26, 0.92);
-    border: 1px solid rgba(185, 168, 255, 0.28);
-    border-radius: 14px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  #support-banner.show { transform: translate(-50%, 0); }
-  #support-banner .msg { flex: 1; font-size: 1.05rem; line-height: 1.35; color: var(--bright); }
-  #support-banner .btn { white-space: nowrap; }
-  #support-banner .close {
-    background: none; border: none; color: var(--dim);
-    font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 0 0.2rem;
-    font-family: inherit;
-  }
-  #support-banner .close:hover { color: var(--bright); }
-
-  @media (max-width: 460px) {
-    #support-banner { flex-wrap: wrap; }
-    #support-banner .msg { flex-basis: 100%; }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     #prompt, #breath, #intention, #verdict, .wordmark, .scroll-hint { transition-duration: 0.2s; }
-    #support-banner { transition-duration: 0.3s; }
   }
 </style>
 </head>
@@ -369,45 +307,23 @@
     <p>I created it because the “cast a spell” framing felt fun. And because I wanted to know something: will people sit still for one minute when "meditate for five" never quite does? Turns out the answer, for me at least, is yes.</p>
     <p>And, plus side, there’s no account to make. No streak to protect. No notification nagging you to come back. It runs on (hopefully) any browser, it costs nothing, and it forgets you the moment you close the tab. Not that you aren’t great. That’s just a nice way of saying this site doesn’t use long-term cookies.</p>
 
-    <div class="support">
-      <h2>Chip in, if you want</h2>
-      <p>This is a free, fairly ridiculous, and actually earnest little thing. No ads, no upsell, no harvesting your data to sell you a weighted blanket. If you cast a few spells and felt good about it, send a dollar or two my way. If you can't afford that, cast more spells because you deserve at least a minute for yourself.</p>
-      <a class="btn support-link" href="#" target="_blank" rel="noopener">Tip a dollar or two</a>
-    </div>
-
     <p class="fn"><sup>1</sup> Early evidence that this works: it gets me to sit still. Sample size of one. Peer review pending.</p>
   </section>
 
   <footer>
-    <p>Spell Meditation doesn't collect any data about you. No accounts, no tracking, nothing stored. The only thing it remembers is if you close the Tip pop-up. And only for that active session. If you tip, the payment runs through Square, who handle their end under their own privacy terms. <a href="privacy.html">Read the full privacy policy.</a></p>
+    <p>Spell Meditation doesn't collect any data about you. No accounts, no tracking, nothing stored. <a href="privacy.html">Read the full privacy policy.</a></p>
     <p>This is a <a href="https://studiovo.co" target="_blank" rel="noopener">Studio VO</a> venture and opportunity. Made by <a href="https://matthewoliphant.com" target="_blank" rel="noopener">Matthew Oliphant</a>. Cast a spell (actual spell casting not guaranteed). Inadvertently meditate. Sorry-not-sorry I tricked you.</p>
   </footer>
-
-  <!-- Slides up a few seconds after a successful cast -->
-  <div id="support-banner" role="dialog" aria-label="Support this project">
-    <div class="msg">How did that feel? If it was a good spell, spare a dollar or two if you've got it.</div>
-    <a class="btn support-link" href="#" target="_blank" rel="noopener">tips, plz</a>
-    <button class="close" id="banner-close" aria-label="Dismiss">&times;</button>
-  </div>
 
 <script>
 (() => {
   "use strict";
-
-  // ====== Square payment link (the tip jar) ======
-  // Every .support-link button points here. Configured on Square to let the
-  // customer choose the amount, so a dollar or two works.
-  const SUPPORT_URL = "https://square.link/u/PCdAzb2S";
-
-  // point every support button at it
-  document.querySelectorAll('.support-link').forEach(a => { a.href = SUPPORT_URL; });
 
   // ---------- config ----------
   const BREATH_HALF = 4.5;          // seconds per inhale / exhale
   const BREATH_PERIOD = BREATH_HALF * 2;
   const CHARGE_SECONDS = 27;        // ~3 breaths to full charge
   const CAST_THRESHOLD = 0.7;       // below this on release = it dissipates
-  const BANNER_DELAY = 4500;        // ms after a cast before the tip banner slides up
   const AUDIO_FADE = 3;             // seconds: drone eases in from silence over this on hold
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -622,16 +538,6 @@
       : 'all channels live on this device.';
   })();
 
-  // ---------- support banner ----------
-  const banner = document.getElementById('support-banner');
-  let bannerDismissed = false;
-  let bannerTimer = null;
-  function showBanner() { if (!bannerDismissed) banner.classList.add('show'); }
-  function hideBanner() { banner.classList.remove('show'); }
-  document.getElementById('banner-close').addEventListener('click', () => {
-    bannerDismissed = true; hideBanner();
-  });
-
   // ---------- input ----------
   function beginHold() {
     if (state === RESOLVE) return;
@@ -669,7 +575,6 @@
       castCount++;
       countEl.textContent = castCount + ' cast';
       verdictEl.textContent = 'The spell is cast.';
-      if (!bannerDismissed) { clearTimeout(bannerTimer); bannerTimer = setTimeout(showBanner, BANNER_DELAY); }
     } else {
       fizzleTone();
       buzz(20);
