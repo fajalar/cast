@@ -9,6 +9,16 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
 
+# "no-transform" tells Cloudflare not to inject its bot-detection script into
+# the pages. That script sets a year-long cf_clearance cookie, which would
+# contradict the privacy policy. Any new HTML page needs an entry here too.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/privacy
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/styleguide
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /favicon.svg
   Cache-Control: public, max-age=2592000
 /favicon.ico
