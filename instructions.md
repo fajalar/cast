@@ -32,7 +32,7 @@ canvas animation.
 ## Files
 
 - `index.html` — the whole app: canvas animation, Web Audio drone,
-  feature-detected haptics + wake lock, the tip banner, and the crawlable
+  feature-detected haptics + wake lock, and the crawlable
   landing copy below the hero.
 - `privacy.html` — privacy policy, styled to match; linked from the footer.
 - `styleguide.html` / `styleguide.md` — design-system reference (palette + type).
@@ -52,9 +52,7 @@ canvas animation.
 - `CHARGE_SECONDS` (27) — full hold to a castable spell.
 - `BREATH_HALF` (4.5) — seconds per inhale/exhale; the breathing pace.
 - `CAST_THRESHOLD` (0.7) — charge needed on release to count as cast vs. dissipate.
-- `BANNER_DELAY` (4500) — ms after a cast before the tip banner slides up.
 - `AUDIO_FADE` (3) — seconds the drone fades in from silence on hold.
-- `SUPPORT_URL` — the Square payment link the tip buttons point at.
 
 ## Load-bearing design decisions (don't quietly reverse)
 
@@ -66,7 +64,7 @@ canvas animation.
 - **Web-only for now;** native (Capacitor) deferred until web feedback justifies it.
 - **Dark-only by design** (`color-scheme: dark`).
 - `localStorage` is available on the real host (the earlier avoidance was an
-  artifact-sandbox restriction). Fine to use for cast count / banner dismissal.
+  artifact-sandbox restriction). Fine to use for cast count.
 - The sigil star is a `{7/2}` heptagram (`STAR_STEP = 2`) — chosen over the
   hexagram (Star-of-David reading) and the sharper `{7/3}`.
 
